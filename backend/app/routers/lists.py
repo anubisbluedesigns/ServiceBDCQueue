@@ -380,12 +380,10 @@ async def upload_confirm(
         cur.execute(
             """
             INSERT INTO list_uploads
-                (store_id, list_type_id, uploaded_by, filename,
-                 row_count, status, column_mappings)
-            SELECT %s, %s, %s, %s, %s, 'processing', PARSE_JSON(%s)
+                (store_id, list_type_id, uploaded_by, filename, row_count, status)
+            VALUES (%s, %s, %s, %s, %s, 'processing')
             """,
-            (store_id, list_type_id, agent_id, file.filename,
-             total, json.dumps(mapping)),
+            (store_id, list_type_id, agent_id, file.filename, total),
         )
         cur.execute(
             "SELECT MAX(upload_id) AS id FROM list_uploads WHERE store_id = %s",
@@ -398,10 +396,10 @@ async def upload_confirm(
         cur.execute(
             """
             UPDATE list_type_config
-            SET header_fingerprint = %s, column_mappings = PARSE_JSON(%s)
+            SET header_fingerprint = %s
             WHERE list_type_id = %s
             """,
-            (fingerprint, json.dumps(mapping), list_type_id),
+            (fingerprint, list_type_id),
         )
 
         inserted = 0
