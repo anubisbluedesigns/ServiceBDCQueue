@@ -1,0 +1,283 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
+import api from "@/lib/api";
+import toast from "react-hot-toast";
+import { Upload, ArrowLeft, CheckCircle } from "lucide-react";
+
+interface ListType {
+  LIST_TYPE_ID: number;
+  LIST_NAME: string;
+  LIST_CODE: string;
+}
+
+interface PreviewResult {
+  filename: string;
+  columns: string[];
+  auto_mapping: Record<string, string>;
+  fingerprint: string;
+  matched_list: { list_type_id: number; list_name: string; list_code: string } | null;
+  preview_rows: Record<string, any>[];
+  unmapped_columns: string[];
+}
+
+const STANDARD_FIELDS = [
+  "vin", "customer_first", "customer_last", "phone_primary",
+  "phone_cell", "email", "vehicle_year", "vehicle_make",
+  "vehicle_model", "vehicle_mileage",
+];
+
+const FIELD_LABELS: Record<string, string> = {
+  vin: "VIN *",
+  customer_first: "First Name",
+  customer_last: "Last Name",
+  phone_primary: "Primary Phone",
+  phone_cell: "Cell Phone",
+  email: "Email",
+  vehicle_year: "Vehicle Year",
+  vehicle_make: "Vehicle Make",
+  vehicle_model: "Vehicle Model",
+  vehicle_mileage: "Mileage",
+};
+
+export default function UploadPage() {
+  const { agent, isLoading } = useAuth();
+  const router = useRouter();
+
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<PreviewResult | null>(null);
+  const [mapping, setMapping] = useState<Record<string, string>>({});
+  const [selectedListId, setSelectedListId] = useState<number | null>(null);
+  const [lists, setLists] = useState<ListType[]>([]);
+  const [previewing, setPreviewing] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [replaceMode, setReplaceMode] = useState(false);
+  const [done, setDone] = useState<{ inserted: number; skipped: number } | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && (!agent || !["lead", "manager", "asst_manager"].includes(agent.role))) {
+      router.replace("/queue");
+    }
+  }, [agent, isLoading, router]);
+
+  useEffect(() => {
+    if (!agent) return;
+    api.get("/lists/").then((res) => setLists(res.data));
+  }, [agent]);
+
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    setFile(f);
+    setDone(null);
+    setPreview(null);
+    setMapping({});
+    setSelectedListId(null);
+    setPreviewing(true);
+
+    const form = new FormData();
+    form.append("file", f);
+    try {
+      const res = await api.post("/lists/upload/preview", form);
+      setPreview(res.data);
+      setMapping(res.data.auto_mapping || {});
+      setSelectedListId(res.data.matched_list?.list_type_id ?? null);
+    } catch {
+      toast.error("Could not read CSV. Make sure it's a valid CSV file.");
+    } finally {
+      setPreviewing(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!file || !selectedListId) {
+      toast.error("Select a list type before uploading.");
+      return;
+    }
+    if (!mapping["vin"]) {
+      toast.error("VIN column mapping is required.");
+      return;
+    }
+    setUploading(true);
+    const form = new FormData();
+    form.append("file", file);
+    form.append("list_type_id", String(selectedListId));
+    form.append("column_mapping", JSON.stringify(mapping));
+    form.append("replace_mode", String(replaceMode));
+    try {
+      const res = await api.post("/lists/upload/confirm", form);
+      setDone({ inserted: res.data.inserted, skipped: res.data.skipped });
+      toast.success("Upload complete!");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  if (isLoading || !agent) return null;
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
+        <button onClick={() => router.back()} className="text-gray-400 hover:text-gray-700">
+          <ArrowLeft size={20} />
+        </button>
+        <span className="font-bold text-gray-900">Upload List</span>
+      </header>
+
+      <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-5">
+
+        {/* File picker */}
+        <div
+          onClick={() => fileRef.current?.click()}
+          className="bg-white border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-blue-400 transition-colors"
+        >
+          <Upload size={32} className="mx-auto text-gray-400 mb-2" />
+          <p className="font-medium text-gray-700">
+            {previewing ? "Reading file…" : file ? file.name : "Click to select a CSV file"}
+          </p>
+          <p className="text-sm text-gray-400 mt-1">CSV files only</p>
+          <input ref={fileRef} type="file" accept=".csv" className="hidden" onChange={handleFileChange} onClick={(e) => { (e.target as HTMLInputElement).value = ""; }} />
+        </div>
+
+        {preview && !done && (
+          <>
+            {/* List type selector */}
+            <div className="bg-white rounded-xl border border-gray-200 p-4">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+                Assign to List
+              </p>
+              {preview.matched_list && (
+                <p className="text-sm text-green-600 mb-2">
+                  ✓ Auto-matched to <strong>{preview.matched_list.list_name}</strong> based on column headers
+                </p>
+              )}
+              <select
+                value={selectedListId ?? ""}
+                onChange={(e) => setSelectedListId(Number(e.target.value))}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                <option value="">— Select list type —</option>
+                {lists.map((l) => (
+                  <option key={l.LIST_TYPE_ID} value={l.LIST_TYPE_ID}>
+                    {l.LIST_NAME}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Column mapping */}
+            <div className="bg-white rounded-xl border border-gray-200 p-4">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+                Column Mapping
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                {STANDARD_FIELDS.map((field) => (
+                  <div key={field}>
+                    <label className="text-xs text-gray-500 mb-1 block">{FIELD_LABELS[field]}</label>
+                    <select
+                      value={mapping[field] ?? ""}
+                      onChange={(e) =>
+                        setMapping((m) => ({ ...m, [field]: e.target.value }))
+                      }
+                      className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    >
+                      <option value="">— skip —</option>
+                      {preview.columns.map((col) => (
+                        <option key={col} value={col}>{col}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Preview rows */}
+            <div className="bg-white rounded-xl border border-gray-200 p-4 overflow-x-auto">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+                Preview (first 5 rows)
+              </p>
+              <table className="text-xs w-full">
+                <thead>
+                  <tr>
+                    {preview.columns.map((c) => (
+                      <th key={c} className="text-left text-gray-400 font-medium pb-1 pr-4 whitespace-nowrap">{c}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {preview.preview_rows.map((row, i) => (
+                    <tr key={i} className="border-t border-gray-100">
+                      {preview.columns.map((c) => (
+                        <td key={c} className="py-1 pr-4 text-gray-700 whitespace-nowrap">{String(row[c] ?? "")}</td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Replace mode toggle */}
+            <div className="bg-white rounded-xl border border-gray-200 p-4">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={replaceMode}
+                  onChange={(e) => setReplaceMode(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                />
+                <div>
+                  <p className="text-sm font-medium text-gray-900">Replace existing list</p>
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Deactivates all current records on this list before uploading. Use for monthly refreshes where the new file is the complete current list (e.g. open recalls). Leave unchecked to add to the existing list.
+                  </p>
+                </div>
+              </label>
+              {replaceMode && (
+                <p className="mt-2 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
+                  Records not in this file will be removed from the queue. This cannot be undone.
+                </p>
+              )}
+            </div>
+
+            <button
+              onClick={handleConfirm}
+              disabled={uploading || !selectedListId}
+              className="bg-blue-600 text-white rounded-lg py-3 font-semibold text-sm hover:bg-blue-700 disabled:opacity-40 transition-colors"
+            >
+              {uploading ? "Uploading…" : `Upload to ${lists.find(l => l.LIST_TYPE_ID === selectedListId)?.LIST_NAME ?? "selected list"}`}
+            </button>
+          </>
+        )}
+
+        {done && (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center flex flex-col items-center gap-3">
+            <CheckCircle size={40} className="text-green-500" />
+            <p className="font-semibold text-gray-900 text-lg">Upload Complete</p>
+            <p className="text-gray-500 text-sm">
+              {done.inserted} records added · {done.skipped} skipped (invalid VIN)
+            </p>
+            <div className="flex gap-3 mt-2">
+              <button
+                onClick={() => { setFile(null); setPreview(null); setDone(null); }}
+                className="px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50"
+              >
+                Upload Another
+              </button>
+              <button
+                onClick={() => router.push("/queue")}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
+              >
+                Go to Queue
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

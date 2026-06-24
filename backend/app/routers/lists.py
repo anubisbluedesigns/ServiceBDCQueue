@@ -358,6 +358,7 @@ async def upload_confirm(
     file: UploadFile        = File(...),
     list_type_id: int       = Form(...),
     column_mapping: str     = Form(...),   # JSON string of {standard_field: csv_column}
+    replace_mode: str       = Form("false"),  # "true" deactivates records not in this file
     agent: dict             = Depends(require_lead),
 ):
     """
@@ -374,6 +375,8 @@ async def upload_confirm(
     df      = pd.read_csv(io.BytesIO(content), skiprows=skip, sep=delim)
     df      = df.where(pd.notna(df), None)
     total   = len(df)
+
+    is_replace = replace_mode.lower() == "true"
 
     with get_cursor() as cur:
         # Save upload record
@@ -491,6 +494,21 @@ async def upload_confirm(
                 deduped_rows.append(r)
 
         inserted = len(deduped_rows)
+
+        # Replace mode: deactivate all existing memberships for this list before re-adding
+        if is_replace:
+            cur.execute(
+                """
+                UPDATE record_list_membership rlm
+                SET is_active = FALSE
+                FROM records r
+                WHERE rlm.record_id   = r.record_id
+                  AND r.store_id      = %s
+                  AND rlm.list_type_id = %s
+                  AND rlm.is_active   = TRUE
+                """,
+                (store_id, list_type_id),
+            )
 
         if deduped_rows:
             # Create temp staging table
