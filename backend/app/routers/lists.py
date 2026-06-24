@@ -402,24 +402,16 @@ async def upload_confirm(
             (fingerprint, list_type_id),
         )
 
-        inserted = 0
-        skipped  = 0
-
-        # Helpers defined outside loop to avoid closure issues
-        def _get_val(row, col_key):
-            csv_col = mapping.get(col_key, "")
-            if not csv_col or csv_col not in row:
-                return None
-            val = row[csv_col]
+        # ── Build rows in Python, then bulk-load via temp table ──────────────
+        def _safe(val):
             try:
                 if pd.isna(val):
                     return None
             except (TypeError, ValueError):
                 pass
-            return val if val != "" else None
+            return None if val == "" else val
 
-        def _clean_int_val(row, col_key):
-            val = _get_val(row, col_key)
+        def _clean_int(val):
             if val is None:
                 return None
             try:
@@ -427,124 +419,121 @@ async def upload_confirm(
             except (ValueError, AttributeError):
                 return None
 
-        def _safe_val(val):
-            try:
-                if pd.isna(val):
-                    return None
-            except (TypeError, ValueError):
-                pass
-            if isinstance(val, float) and (val != val):  # NaN check
-                return None
-            return val if val != "" else None
+        vin_col   = mapping.get("vin", "")
+        mapped_cols = set(v for v in mapping.values() if v)
 
-        mapped_csv_cols = set(v for v in mapping.values() if v)
-
+        rows = []
+        skipped = 0
         for _, row in df.iterrows():
-            vin_col = mapping.get("vin", "")
             vin = str(row.get(vin_col, "") or "").strip().upper()
             if not vin or len(vin) != 17:
                 skipped += 1
                 continue
+            def gv(key):
+                col = mapping.get(key, "")
+                return _safe(row.get(col)) if col else None
+            extra = {str(c): _safe(v) for c, v in row.items() if c not in mapped_cols}
+            rows.append((
+                vin,
+                store_id,
+                gv("customer_first"),
+                gv("customer_last"),
+                gv("phone_primary"),
+                gv("phone_cell"),
+                gv("email"),
+                _clean_int(gv("vehicle_year")),
+                gv("vehicle_make"),
+                gv("vehicle_model"),
+                _clean_int(gv("vehicle_mileage")),
+                json.dumps(extra),
+            ))
 
-            # Build standard fields
-            fields = {
-                "customer_first":  _get_val(row, "customer_first"),
-                "customer_last":   _get_val(row, "customer_last"),
-                "phone_primary":   _get_val(row, "phone_primary"),
-                "phone_cell":      _get_val(row, "phone_cell"),
-                "email":           _get_val(row, "email"),
-                "vehicle_year":    _clean_int_val(row, "vehicle_year"),
-                "vehicle_make":    _get_val(row, "vehicle_make"),
-                "vehicle_model":   _get_val(row, "vehicle_model"),
-                "vehicle_mileage": _clean_int_val(row, "vehicle_mileage"),
-            }
+        inserted = len(rows)
 
-            # Extra fields — all columns not in standard mapping, serializable values only
-            extra = {
-                str(col): _safe_val(val)
-                for col, val in row.items()
-                if col not in mapped_csv_cols
-            }
+        if rows:
+            # Create temp staging table
+            cur.execute("""
+                CREATE TEMPORARY TABLE tmp_upload (
+                    vin             VARCHAR(17),
+                    store_id        INTEGER,
+                    customer_first  VARCHAR,
+                    customer_last   VARCHAR,
+                    phone_primary   VARCHAR,
+                    phone_cell      VARCHAR,
+                    email           VARCHAR,
+                    vehicle_year    INTEGER,
+                    vehicle_make    VARCHAR,
+                    vehicle_model   VARCHAR,
+                    vehicle_mileage INTEGER,
+                    extra_json      VARCHAR
+                )
+            """)
 
-            # Check DNC before inserting
-            cur.execute(
-                "SELECT dnc_id FROM dnc WHERE vin = %s AND store_id = %s AND is_active = TRUE",
-                (vin, store_id),
+            cur.executemany(
+                "INSERT INTO tmp_upload VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                rows,
             )
-            is_dnc = cur.fetchone() is not None
 
-            # Upsert master record
-            cur.execute(
-                """
+            # Bulk MERGE into records
+            cur.execute("""
                 MERGE INTO records AS tgt
                 USING (
-                    SELECT %s AS vin, %s AS store_id, PARSE_JSON(%s) AS extra_fields
+                    SELECT
+                        t.vin, t.store_id,
+                        t.customer_first, t.customer_last,
+                        t.phone_primary, t.phone_cell, t.email,
+                        t.vehicle_year, t.vehicle_make, t.vehicle_model,
+                        t.vehicle_mileage,
+                        PARSE_JSON(t.extra_json) AS extra_fields,
+                        CASE WHEN d.dnc_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_dnc
+                    FROM tmp_upload t
+                    LEFT JOIN dnc d
+                           ON d.vin = t.vin AND d.store_id = t.store_id AND d.is_active = TRUE
                 ) AS src
                 ON tgt.vin = src.vin AND tgt.store_id = src.store_id
                 WHEN MATCHED THEN UPDATE SET
-                    customer_first   = COALESCE(%s, tgt.customer_first),
-                    customer_last    = COALESCE(%s, tgt.customer_last),
-                    phone_primary    = COALESCE(%s, tgt.phone_primary),
-                    phone_cell       = COALESCE(%s, tgt.phone_cell),
-                    email            = COALESCE(%s, tgt.email),
-                    vehicle_year     = COALESCE(%s, tgt.vehicle_year),
-                    vehicle_make     = COALESCE(%s, tgt.vehicle_make),
-                    vehicle_model    = COALESCE(%s, tgt.vehicle_model),
-                    vehicle_mileage  = COALESCE(%s, tgt.vehicle_mileage),
-                    is_dnc           = %s,
+                    customer_first   = COALESCE(src.customer_first,   tgt.customer_first),
+                    customer_last    = COALESCE(src.customer_last,    tgt.customer_last),
+                    phone_primary    = COALESCE(src.phone_primary,    tgt.phone_primary),
+                    phone_cell       = COALESCE(src.phone_cell,       tgt.phone_cell),
+                    email            = COALESCE(src.email,            tgt.email),
+                    vehicle_year     = COALESCE(src.vehicle_year,     tgt.vehicle_year),
+                    vehicle_make     = COALESCE(src.vehicle_make,     tgt.vehicle_make),
+                    vehicle_model    = COALESCE(src.vehicle_model,    tgt.vehicle_model),
+                    vehicle_mileage  = COALESCE(src.vehicle_mileage,  tgt.vehicle_mileage),
+                    is_dnc           = src.is_dnc,
                     last_updated_at  = CURRENT_TIMESTAMP
                 WHEN NOT MATCHED THEN INSERT (
                     store_id, vin, customer_first, customer_last,
                     phone_primary, phone_cell, email,
                     vehicle_year, vehicle_make, vehicle_model,
                     vehicle_mileage, is_dnc, extra_fields
-                ) VALUES (
-                    src.store_id, src.vin, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    src.extra_fields
-                )
-                """,
-                (
-                    # USING clause: vin, store_id, extra_fields
-                    vin, store_id, json.dumps(extra),
-                    # UPDATE values
-                    fields["customer_first"], fields["customer_last"],
-                    fields["phone_primary"],  fields["phone_cell"],
-                    fields["email"],          fields["vehicle_year"],
-                    fields["vehicle_make"],   fields["vehicle_model"],
-                    fields["vehicle_mileage"], is_dnc,
-                    # INSERT values (store_id, vin, extra_fields come from src)
-                    fields["customer_first"], fields["customer_last"],
-                    fields["phone_primary"],  fields["phone_cell"],
-                    fields["email"],          fields["vehicle_year"],
-                    fields["vehicle_make"],   fields["vehicle_model"],
-                    fields["vehicle_mileage"], is_dnc,
-                ),
-            )
+                ) SELECT
+                    src.store_id, src.vin, src.customer_first, src.customer_last,
+                    src.phone_primary, src.phone_cell, src.email,
+                    src.vehicle_year, src.vehicle_make, src.vehicle_model,
+                    src.vehicle_mileage, src.is_dnc, src.extra_fields
+            """)
 
-            # Get record_id
-            cur.execute(
-                "SELECT record_id FROM records WHERE vin = %s AND store_id = %s",
-                (vin, store_id),
-            )
-            record_id = cur.fetchone()["RECORD_ID"]
-
-            # Upsert list membership
-            cur.execute(
-                """
+            # Bulk MERGE into record_list_membership
+            cur.execute("""
                 MERGE INTO record_list_membership AS tgt
-                USING (SELECT %s AS record_id, %s AS list_type_id, %s AS upload_id) AS src
+                USING (
+                    SELECT r.record_id, %(list_type_id)s AS list_type_id, %(upload_id)s AS upload_id
+                    FROM records r
+                    JOIN tmp_upload t ON r.vin = t.vin AND r.store_id = t.store_id
+                ) AS src
                 ON tgt.record_id = src.record_id AND tgt.list_type_id = src.list_type_id
                 WHEN MATCHED THEN UPDATE SET
-                    upload_id  = src.upload_id,
-                    is_active  = TRUE,
-                    added_at   = CURRENT_TIMESTAMP
+                    upload_id = src.upload_id,
+                    is_active = TRUE,
+                    added_at  = CURRENT_TIMESTAMP
                 WHEN NOT MATCHED THEN INSERT
                     (record_id, upload_id, list_type_id, is_active)
-                VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE)
-                """,
-                (record_id, list_type_id, upload_id),
-            )
-            inserted += 1
+                SELECT src.record_id, src.upload_id, src.list_type_id, TRUE
+            """, {"list_type_id": list_type_id, "upload_id": upload_id})
+
+            cur.execute("DROP TABLE IF EXISTS tmp_upload")
 
         # Mark upload complete
         cur.execute(
