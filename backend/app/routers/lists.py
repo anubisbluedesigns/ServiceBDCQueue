@@ -453,7 +453,7 @@ async def upload_confirm(
         if rows:
             # Create temp staging table
             cur.execute("""
-                CREATE TEMPORARY TABLE tmp_upload (
+                CREATE OR REPLACE TEMPORARY TABLE tmp_upload (
                     vin             VARCHAR(17),
                     store_id        INTEGER,
                     customer_first  VARCHAR,
@@ -534,7 +534,7 @@ async def upload_confirm(
                 VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE)
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
-            cur.execute("DROP TABLE IF EXISTS tmp_upload")
+            cur.execute("TRUNCATE TABLE tmp_upload")
 
         # Mark upload complete
         cur.execute(
