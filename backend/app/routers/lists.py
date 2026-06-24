@@ -230,6 +230,47 @@ STANDARD_FIELD_MAP = {
 }
 
 
+def _detect_delimiter(content: bytes) -> str:
+    """Sniff delimiter from first non-empty line."""
+    import csv
+    text = content.decode("utf-8", errors="replace")
+    for line in text.splitlines():
+        if line.strip():
+            try:
+                dialect = csv.Sniffer().sniff(line, delimiters=",\t|;")
+                return dialect.delimiter
+            except Exception:
+                pass
+    return ","
+
+
+def _find_header_row(content: bytes, max_scan: int = 10) -> tuple[int, str]:
+    """
+    Returns (skiprows, delimiter).
+    Scans raw rows to find the first row where most cells are
+    short non-numeric strings — i.e. column headers, not a title.
+    """
+    import csv
+    delimiter = _detect_delimiter(content)
+    text = content.decode("utf-8", errors="replace")
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
+    for i, row in enumerate(reader):
+        if i >= max_scan:
+            break
+        if not row:
+            continue
+        non_empty = [c.strip() for c in row if c.strip()]
+        if len(non_empty) < 2:
+            continue
+        short_strings = [
+            c for c in non_empty
+            if len(c) <= 40 and not c.lstrip("-").replace(".", "").replace(" ", "").isdigit()
+        ]
+        if len(short_strings) >= max(2, len(non_empty) * 0.6):
+            return i, delimiter
+    return 0, delimiter
+
+
 def _map_columns(df_columns: list[str]) -> dict:
     """Auto-map CSV columns to standard fields by normalized name matching."""
     mapping = {}
@@ -246,6 +287,28 @@ def _fingerprint(columns: list[str]) -> str:
     return "|".join(sorted(c.strip().lower() for c in columns))
 
 
+@router.post("/upload/debug")
+async def upload_debug(file: UploadFile = File(...)):
+    """Temporary debug endpoint — remove after testing."""
+    content = await file.read()
+    delimiter = _detect_delimiter(content)
+    skip, delim = _find_header_row(content)
+    import csv
+    text = content.decode("utf-8", errors="replace")
+    raw_rows = []
+    for i, row in enumerate(csv.reader(io.StringIO(text), delimiter=delim)):
+        raw_rows.append({"row": i, "cells": row})
+        if i >= 5:
+            break
+    df = pd.read_csv(io.BytesIO(content), skiprows=skip, nrows=3, sep=delim)
+    return {
+        "detected_delimiter": repr(delimiter),
+        "skip_rows": skip,
+        "columns_after_skip": list(df.columns),
+        "raw_rows": raw_rows,
+    }
+
+
 @router.post("/upload/preview")
 async def upload_preview(
     file: UploadFile = File(...),
@@ -256,10 +319,12 @@ async def upload_preview(
     return preview so lead can confirm or adjust column mapping.
     """
     content = await file.read()
-    df = pd.read_csv(io.BytesIO(content), nrows=5)
+    skip, delim = _find_header_row(content)
+    df = pd.read_csv(io.BytesIO(content), skiprows=skip, nrows=5, sep=delim)
     columns  = list(df.columns)
     mapping  = _map_columns(columns)
     fingerprint = _fingerprint(columns)
+    print(f"DEBUG preview: skip={skip} delim={repr(delim)} columns={columns} mapping={mapping}")
 
     # Check if this fingerprint matches a known list type
     store_id = agent["store_id"]
@@ -305,7 +370,8 @@ async def upload_confirm(
     mapping  = json.loads(column_mapping)
 
     content = await file.read()
-    df      = pd.read_csv(io.BytesIO(content))
+    skip, delim = _find_header_row(content)
+    df      = pd.read_csv(io.BytesIO(content), skiprows=skip, sep=delim)
     df      = df.where(pd.notna(df), None)
     total   = len(df)
 
