@@ -1,0 +1,35 @@
+services:
+  - type: web
+    name: service-bdc-queue-api
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    plan: starter
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: SNOWFLAKE_ACCOUNT
+        sync: false
+      - key: SNOWFLAKE_USER
+        sync: false
+      - key: SNOWFLAKE_PRIVATE_KEY_PEM
+        sync: false
+      - key: SNOWFLAKE_DATABASE
+        value: CALL_LOGGER_DB
+      - key: SNOWFLAKE_SCHEMA
+        value: SERVICE_BDC
+      - key: SNOWFLAKE_WAREHOUSE
+        value: CALL_LOGGER_WH
+      - key: SNOWFLAKE_ROLE
+        value: SYSADMIN
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: JWT_SECRET_KEY
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
