@@ -382,7 +382,7 @@ async def upload_confirm(
             INSERT INTO list_uploads
                 (store_id, list_type_id, uploaded_by, filename,
                  row_count, status, column_mappings)
-            VALUES (%s, %s, %s, %s, %s, 'processing', %s::VARIANT)
+            SELECT %s, %s, %s, %s, %s, 'processing', PARSE_JSON(%s)
             """,
             (store_id, list_type_id, agent_id, file.filename,
              total, json.dumps(mapping)),
@@ -398,7 +398,7 @@ async def upload_confirm(
         cur.execute(
             """
             UPDATE list_type_config
-            SET header_fingerprint = %s, column_mappings = %s::VARIANT
+            SET header_fingerprint = %s, column_mappings = PARSE_JSON(%s)
             WHERE list_type_id = %s
             """,
             (fingerprint, json.dumps(mapping), list_type_id),
@@ -445,7 +445,9 @@ async def upload_confirm(
             cur.execute(
                 """
                 MERGE INTO records AS tgt
-                USING (SELECT %s AS vin, %s AS store_id) AS src
+                USING (
+                    SELECT %s AS vin, %s AS store_id, PARSE_JSON(%s) AS extra_fields
+                ) AS src
                 ON tgt.vin = src.vin AND tgt.store_id = src.store_id
                 WHEN MATCHED THEN UPDATE SET
                     customer_first   = COALESCE(%s, tgt.customer_first),
@@ -465,26 +467,25 @@ async def upload_confirm(
                     vehicle_year, vehicle_make, vehicle_model,
                     vehicle_mileage, is_dnc, extra_fields
                 ) VALUES (
-                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    %s::VARIANT
+                    src.store_id, src.vin, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    src.extra_fields
                 )
                 """,
                 (
-                    vin, store_id,
+                    # USING clause: vin, store_id, extra_fields
+                    vin, store_id, json.dumps(extra),
                     # UPDATE values
                     fields["customer_first"], fields["customer_last"],
                     fields["phone_primary"],  fields["phone_cell"],
                     fields["email"],          fields["vehicle_year"],
                     fields["vehicle_make"],   fields["vehicle_model"],
                     fields["vehicle_mileage"], is_dnc,
-                    # INSERT values
-                    store_id, vin,
+                    # INSERT values (store_id, vin, extra_fields come from src)
                     fields["customer_first"], fields["customer_last"],
                     fields["phone_primary"],  fields["phone_cell"],
                     fields["email"],          fields["vehicle_year"],
                     fields["vehicle_make"],   fields["vehicle_model"],
                     fields["vehicle_mileage"], is_dnc,
-                    json.dumps(extra),
                 ),
             )
 
