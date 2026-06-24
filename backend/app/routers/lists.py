@@ -419,38 +419,80 @@ async def upload_confirm(
             except (ValueError, AttributeError):
                 return None
 
-        vin_col   = mapping.get("vin", "")
+        vin_col     = mapping.get("vin", "")
         mapped_cols = set(v for v in mapping.values() if v)
 
+        # Detect recall-specific columns by name (case-insensitive)
+        col_lower   = {c.lower(): c for c in df.columns}
+        recall_cols = {
+            "campaign_code":  col_lower.get("campaign code"),
+            "procedure_code": col_lower.get("procedure code"),
+            "recall_type":    col_lower.get("recall type"),
+            "recall_status":  col_lower.get("recall status"),
+            "description":    col_lower.get("recall description"),
+        }
+        is_recall_list = any(v for v in recall_cols.values())
+
         rows = []
+        recall_rows = {}   # keyed by (campaign_code, procedure_code) to deduplicate
         skipped = 0
+
         for _, row in df.iterrows():
             vin = str(row.get(vin_col, "") or "").strip().upper()
             if not vin or len(vin) != 17:
                 skipped += 1
                 continue
+
             def gv(key):
                 col = mapping.get(key, "")
                 return _safe(row.get(col)) if col else None
-            extra = {str(c): _safe(v) for c, v in row.items() if c not in mapped_cols}
+
+            # Collect recall reference data from this row
+            if is_recall_list:
+                campaign = _safe(row.get(recall_cols["campaign_code"])) if recall_cols["campaign_code"] else None
+                if campaign:
+                    campaign = str(campaign).strip().upper()
+                    proc     = _safe(row.get(recall_cols["procedure_code"])) if recall_cols["procedure_code"] else None
+                    key      = (campaign, str(proc or ""))
+                    if key not in recall_rows:
+                        recall_rows[key] = (
+                            store_id,
+                            campaign,
+                            str(proc).strip() if proc else None,
+                            _safe(row.get(recall_cols["recall_type"]))    if recall_cols["recall_type"]   else None,
+                            _safe(row.get(recall_cols["recall_status"]))  if recall_cols["recall_status"] else None,
+                            _safe(row.get(recall_cols["description"]))    if recall_cols["description"]   else None,
+                        )
+
+            # Extra fields exclude recall cols (they go to recall_reference)
+            recall_csv_cols = {v for v in recall_cols.values() if v}
+            extra = {
+                str(c): _safe(v) for c, v in row.items()
+                if c not in mapped_cols and c not in recall_csv_cols
+            }
+
             rows.append((
-                vin,
-                store_id,
-                gv("customer_first"),
-                gv("customer_last"),
-                gv("phone_primary"),
-                gv("phone_cell"),
+                vin, store_id,
+                gv("customer_first"), gv("customer_last"),
+                gv("phone_primary"),  gv("phone_cell"),
                 gv("email"),
                 _clean_int(gv("vehicle_year")),
-                gv("vehicle_make"),
-                gv("vehicle_model"),
+                gv("vehicle_make"),   gv("vehicle_model"),
                 _clean_int(gv("vehicle_mileage")),
                 json.dumps(extra),
             ))
 
-        inserted = len(rows)
+        # Deduplicate rows by VIN for the records/membership tables
+        seen_vins = set()
+        deduped_rows = []
+        for r in rows:
+            if r[0] not in seen_vins:
+                seen_vins.add(r[0])
+                deduped_rows.append(r)
 
-        if rows:
+        inserted = len(deduped_rows)
+
+        if deduped_rows:
             # Create temp staging table
             cur.execute("""
                 CREATE OR REPLACE TEMPORARY TABLE tmp_upload (
@@ -471,10 +513,10 @@ async def upload_confirm(
 
             cur.executemany(
                 "INSERT INTO tmp_upload VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                rows,
+                deduped_rows,
             )
 
-            # Bulk MERGE into records
+            # Bulk MERGE into records (deduplicate on VIN first)
             cur.execute("""
                 MERGE INTO records AS tgt
                 USING (
@@ -535,6 +577,34 @@ async def upload_confirm(
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
             cur.execute("TRUNCATE TABLE tmp_upload")
+
+        # Upsert recall reference entries
+        if recall_rows:
+            cur.executemany(
+                """
+                MERGE INTO recall_reference AS tgt
+                USING (SELECT %s AS store_id, %s AS campaign_code, %s AS procedure_code) AS src
+                ON tgt.store_id = src.store_id
+                   AND tgt.campaign_code  = src.campaign_code
+                   AND COALESCE(tgt.procedure_code, '') = COALESCE(src.procedure_code, '')
+                WHEN MATCHED THEN UPDATE SET
+                    recall_type   = COALESCE(%s, tgt.recall_type),
+                    recall_status = COALESCE(%s, tgt.recall_status),
+                    description   = COALESCE(%s, tgt.description),
+                    updated_at    = CURRENT_TIMESTAMP
+                WHEN NOT MATCHED THEN INSERT
+                    (store_id, campaign_code, procedure_code, recall_type, recall_status, description)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        v[0], v[1], v[2],                  # USING: store_id, campaign, proc
+                        v[3], v[4], v[5],                  # UPDATE: type, status, desc
+                        v[0], v[1], v[2], v[3], v[4], v[5],  # INSERT
+                    )
+                    for v in recall_rows.values()
+                ],
+            )
 
         # Mark upload complete
         cur.execute(
