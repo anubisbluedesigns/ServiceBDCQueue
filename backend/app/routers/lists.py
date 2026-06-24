@@ -405,31 +405,65 @@ async def upload_confirm(
         inserted = 0
         skipped  = 0
 
+        # Helpers defined outside loop to avoid closure issues
+        def _get_val(row, col_key):
+            csv_col = mapping.get(col_key, "")
+            if not csv_col or csv_col not in row:
+                return None
+            val = row[csv_col]
+            try:
+                if pd.isna(val):
+                    return None
+            except (TypeError, ValueError):
+                pass
+            return val if val != "" else None
+
+        def _clean_int_val(row, col_key):
+            val = _get_val(row, col_key)
+            if val is None:
+                return None
+            try:
+                return int(str(val).replace(",", "").replace(" ", "").split(".")[0])
+            except (ValueError, AttributeError):
+                return None
+
+        def _safe_val(val):
+            try:
+                if pd.isna(val):
+                    return None
+            except (TypeError, ValueError):
+                pass
+            if isinstance(val, float) and (val != val):  # NaN check
+                return None
+            return val if val != "" else None
+
+        mapped_csv_cols = set(v for v in mapping.values() if v)
+
         for _, row in df.iterrows():
-            vin = str(row.get(mapping.get("vin", ""), "") or "").strip().upper()
+            vin_col = mapping.get("vin", "")
+            vin = str(row.get(vin_col, "") or "").strip().upper()
             if not vin or len(vin) != 17:
                 skipped += 1
                 continue
 
             # Build standard fields
             fields = {
-                "customer_first":  row.get(mapping.get("customer_first", ""), None),
-                "customer_last":   row.get(mapping.get("customer_last",  ""), None),
-                "phone_primary":   row.get(mapping.get("phone_primary",  ""), None),
-                "phone_cell":      row.get(mapping.get("phone_cell",     ""), None),
-                "email":           row.get(mapping.get("email",          ""), None),
-                "vehicle_year":    row.get(mapping.get("vehicle_year",   ""), None),
-                "vehicle_make":    row.get(mapping.get("vehicle_make",   ""), None),
-                "vehicle_model":   row.get(mapping.get("vehicle_model",  ""), None),
-                "vehicle_mileage": row.get(mapping.get("vehicle_mileage",""), None),
+                "customer_first":  _get_val(row, "customer_first"),
+                "customer_last":   _get_val(row, "customer_last"),
+                "phone_primary":   _get_val(row, "phone_primary"),
+                "phone_cell":      _get_val(row, "phone_cell"),
+                "email":           _get_val(row, "email"),
+                "vehicle_year":    _clean_int_val(row, "vehicle_year"),
+                "vehicle_make":    _get_val(row, "vehicle_make"),
+                "vehicle_model":   _get_val(row, "vehicle_model"),
+                "vehicle_mileage": _clean_int_val(row, "vehicle_mileage"),
             }
 
-            # Extra fields not in standard mapping
-            mapped_csv_cols = set(mapping.values())
+            # Extra fields — all columns not in standard mapping, serializable values only
             extra = {
-                col: (None if pd.isna(val) else val)
+                str(col): _safe_val(val)
                 for col, val in row.items()
-                if col not in mapped_csv_cols and col != mapping.get("vin")
+                if col not in mapped_csv_cols
             }
 
             # Check DNC before inserting
