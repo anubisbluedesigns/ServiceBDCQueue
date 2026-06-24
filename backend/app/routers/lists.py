@@ -382,7 +382,7 @@ async def upload_confirm(
             INSERT INTO list_uploads
                 (store_id, list_type_id, uploaded_by, filename,
                  row_count, status, column_mappings)
-            VALUES (%s, %s, %s, %s, %s, 'processing', PARSE_JSON(%s))
+            VALUES (%s, %s, %s, %s, %s, 'processing', %s::VARIANT)
             """,
             (store_id, list_type_id, agent_id, file.filename,
              total, json.dumps(mapping)),
@@ -398,7 +398,7 @@ async def upload_confirm(
         cur.execute(
             """
             UPDATE list_type_config
-            SET header_fingerprint = %s, column_mappings = PARSE_JSON(%s)
+            SET header_fingerprint = %s, column_mappings = %s::VARIANT
             WHERE list_type_id = %s
             """,
             (fingerprint, json.dumps(mapping), list_type_id),
@@ -466,7 +466,7 @@ async def upload_confirm(
                     vehicle_mileage, is_dnc, extra_fields
                 ) VALUES (
                     %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
-                    PARSE_JSON(%s)
+                    %s::VARIANT
                 )
                 """,
                 (
