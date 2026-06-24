@@ -1,0 +1,365 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
+import api from "@/lib/api";
+import toast from "react-hot-toast";
+import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload } from "lucide-react";
+
+interface ListType {
+  LIST_TYPE_ID: number;
+  LIST_CODE: string;
+  LIST_NAME: string;
+  AVAILABLE_RECORDS: number;
+  TOTAL_RECORDS: number;
+}
+
+interface ContactHistory {
+  logged_at: string;
+  disposition: string;
+  notes: string;
+  agent_name: string;
+}
+
+interface QueueRecord {
+  record_id: number;
+  vin: string;
+  customer_first: string;
+  customer_last: string;
+  phone_primary: string;
+  phone_cell: string;
+  vehicle_year: string;
+  vehicle_make: string;
+  vehicle_model: string;
+  vehicle_mileage: number;
+  is_spanish: boolean;
+  active_lists: string[];
+  has_sales_activity: boolean;
+  contact_history: ContactHistory[];
+  queue_position: number;
+  queue_total: number;
+  list_specific_data: Record<string, any>;
+}
+
+const DISPOSITIONS = [
+  "Left Voicemail",
+  "No Answer",
+  "Set Appointment",
+  "Scheduled – Already Has Appt",
+  "Not Interested",
+  "Wrong Number",
+  "Moved / No Longer Owns",
+  "Do Not Call",
+  "Callback Requested",
+  "In Shop",
+  "Declined Service",
+];
+
+export default function QueuePage() {
+  const { agent, logout, isLoading } = useAuth();
+  const router = useRouter();
+
+  const [lists, setLists] = useState<ListType[]>([]);
+  const [selectedList, setSelectedList] = useState<number | null>(null);
+  const [record, setRecord] = useState<QueueRecord | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [disposition, setDisposition] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
+
+  useEffect(() => {
+    if (!isLoading && !agent) router.replace("/login");
+  }, [agent, isLoading, router]);
+
+  useEffect(() => {
+    if (!agent) return;
+    api.get("/queue/lists").then((res) => {
+      setLists(res.data);
+      if (res.data.length > 0) setSelectedList(res.data[0].LIST_TYPE_ID);
+    });
+  }, [agent]);
+
+  const fetchNext = useCallback(async () => {
+    if (!selectedList) return;
+    setFetching(true);
+    setRecord(null);
+    setDisposition("");
+    setNotes("");
+    setShowHistory(false);
+    try {
+      const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
+      setRecord(res.data);
+    } catch (err: any) {
+      if (err.response?.status === 404) {
+        toast("No more records available on this list.", { icon: "✅" });
+      } else {
+        toast.error("Failed to fetch next record.");
+      }
+    } finally {
+      setFetching(false);
+    }
+  }, [selectedList]);
+
+  useEffect(() => {
+    if (selectedList) fetchNext();
+  }, [selectedList]);
+
+  const handleLog = async () => {
+    if (!record || !disposition) {
+      toast.error("Select a disposition before logging.");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await api.post("/queue/log", {
+        record_id: record.record_id,
+        list_type_id: selectedList,
+        disposition,
+        notes,
+      });
+      toast.success("Call logged.");
+      fetchNext();
+    } catch {
+      toast.error("Failed to log call.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSkip = () => fetchNext();
+
+  if (isLoading || !agent) return null;
+
+  const activeList = lists.find((l) => l.LIST_TYPE_ID === selectedList);
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      {/* Header */}
+      <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
+        <div className="flex items-center gap-3">
+          <span className="font-bold text-gray-900">Service BDC</span>
+          {agent.role !== "agent" && (
+            <button
+              onClick={() => router.push("/dashboard")}
+              className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800"
+            >
+              <LayoutDashboard size={15} /> Dashboard
+            </button>
+          )}
+          {["lead", "manager", "asst_manager"].includes(agent.role) && (
+            <button
+              onClick={() => router.push("/upload")}
+              className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800"
+            >
+              <Upload size={15} /> Upload List
+            </button>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">{agent.email}</span>
+          <button onClick={logout} className="text-gray-400 hover:text-gray-700">
+            <LogOut size={18} />
+          </button>
+        </div>
+      </header>
+
+      <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-4">
+
+        {/* List selector */}
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">Active Lists</p>
+          <div className="flex flex-wrap gap-2">
+            {lists.map((l) => (
+              <button
+                key={l.LIST_TYPE_ID}
+                onClick={() => setSelectedList(l.LIST_TYPE_ID)}
+                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+                  selectedList === l.LIST_TYPE_ID
+                    ? "bg-blue-600 text-white"
+                    : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                }`}
+              >
+                {l.LIST_NAME}
+                {l.TOTAL_RECORDS > 0 && (
+                  <span className="ml-1.5 opacity-70 text-xs">
+                    {l.AVAILABLE_RECORDS}/{l.TOTAL_RECORDS}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Record card */}
+        {fetching && (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
+            Loading next record…
+          </div>
+        )}
+
+        {!fetching && record && (
+          <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+            {/* Badges */}
+            <div className="flex items-center gap-2 px-4 pt-4 flex-wrap">
+              {record.is_spanish && (
+                <span className="bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full">
+                  🇲🇽 Spanish
+                </span>
+              )}
+              {record.has_sales_activity && (
+                <span className="bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded-full">
+                  Recent Purchase
+                </span>
+              )}
+              {record.active_lists?.map((l: any) => {
+                const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
+                return (
+                  <span key={label} className="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5 rounded-full">
+                    {label}
+                  </span>
+                );
+              })}
+              <span className="ml-auto text-xs text-gray-400">
+                {record.queue_position} of {record.queue_total}
+              </span>
+            </div>
+
+            <div className="px-4 py-4 flex flex-col gap-4">
+              {/* Customer */}
+              <div className="flex items-start gap-3">
+                <div className="bg-gray-100 rounded-full p-2">
+                  <User size={20} className="text-gray-500" />
+                </div>
+                <div>
+                  <p className="font-semibold text-gray-900 text-lg">
+                    {record.customer_first} {record.customer_last}
+                  </p>
+                  {record.phone_primary && (
+                    <a href={`tel:${record.phone_primary}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1">
+                      <Phone size={13} /> {record.phone_primary}
+                    </a>
+                  )}
+                  {record.phone_cell && record.phone_cell !== record.phone_primary && (
+                    <a href={`tel:${record.phone_cell}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1 mt-0.5">
+                      <Phone size={13} /> {record.phone_cell} <span className="text-gray-400">(cell)</span>
+                    </a>
+                  )}
+                </div>
+              </div>
+
+              {/* Vehicle */}
+              <div className="flex items-start gap-3">
+                <div className="bg-gray-100 rounded-full p-2">
+                  <Car size={20} className="text-gray-500" />
+                </div>
+                <div>
+                  <p className="font-medium text-gray-900">
+                    {record.vehicle_year} {record.vehicle_make} {record.vehicle_model}
+                  </p>
+                  <p className="text-sm text-gray-500">VIN: {record.vin}</p>
+                  {record.vehicle_mileage && (
+                    <p className="text-sm text-gray-500">{record.vehicle_mileage.toLocaleString()} miles</p>
+                  )}
+                </div>
+              </div>
+
+              {/* List-specific extra fields */}
+              {record.list_specific_data && Object.keys(record.list_specific_data).length > 0 && (
+                <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-700 grid grid-cols-2 gap-x-4 gap-y-1">
+                  {Object.entries(record.list_specific_data).map(([k, v]) => (
+                    <div key={k}>
+                      <span className="text-gray-400 text-xs">{k}: </span>
+                      <span>{String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Contact history toggle */}
+              {record.contact_history?.length > 0 && (
+                <button
+                  onClick={() => setShowHistory(!showHistory)}
+                  className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"
+                >
+                  <ChevronDown size={15} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
+                  {record.contact_history.length} prior contact{record.contact_history.length !== 1 ? "s" : ""}
+                </button>
+              )}
+              {showHistory && (
+                <div className="flex flex-col gap-2">
+                  {record.contact_history.map((h, i) => (
+                    <div key={i} className="text-sm bg-gray-50 rounded-lg px-3 py-2">
+                      <div className="flex justify-between text-xs text-gray-400 mb-0.5">
+                        <span>{h.agent_name}</span>
+                        <span>{new Date(h.logged_at).toLocaleDateString()}</span>
+                      </div>
+                      <span className="font-medium text-gray-700">{h.disposition}</span>
+                      {h.notes && <p className="text-gray-500 mt-0.5">{h.notes}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Disposition */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Disposition</p>
+                <div className="flex flex-wrap gap-2">
+                  {DISPOSITIONS.map((d) => (
+                    <button
+                      key={d}
+                      onClick={() => setDisposition(d)}
+                      className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+                        disposition === d
+                          ? "bg-blue-600 text-white border-blue-600"
+                          : "bg-white text-gray-700 border-gray-300 hover:border-blue-400"
+                      }`}
+                    >
+                      {d === "Set Appointment" && <Calendar size={13} className="inline mr-1" />}
+                      {d === "Do Not Call" && <PhoneOff size={13} className="inline mr-1" />}
+                      {d}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Notes */}
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Notes (optional)"
+                rows={2}
+                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 resize-none"
+              />
+
+              {/* Actions */}
+              <div className="flex gap-3">
+                <button
+                  onClick={handleLog}
+                  disabled={!disposition || submitting}
+                  className="flex-1 bg-blue-600 text-white rounded-lg py-2.5 font-semibold text-sm hover:bg-blue-700 disabled:opacity-40 transition-colors"
+                >
+                  {submitting ? "Logging…" : "Log & Next"}
+                </button>
+                <button
+                  onClick={handleSkip}
+                  className="px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                >
+                  Skip
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!fetching && !record && activeList && (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
+            <p className="font-medium">No records available on {activeList.LIST_NAME}</p>
+            <p className="text-sm mt-1">All contacts are either suppressed or at their call interval.</p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
