@@ -508,11 +508,12 @@ async def upload_confirm(
                     phone_primary, phone_cell, email,
                     vehicle_year, vehicle_make, vehicle_model,
                     vehicle_mileage, is_dnc, extra_fields
-                ) SELECT
+                ) VALUES (
                     src.store_id, src.vin, src.customer_first, src.customer_last,
                     src.phone_primary, src.phone_cell, src.email,
                     src.vehicle_year, src.vehicle_make, src.vehicle_model,
                     src.vehicle_mileage, src.is_dnc, src.extra_fields
+                )
             """)
 
             # Bulk MERGE into record_list_membership
@@ -530,7 +531,7 @@ async def upload_confirm(
                     added_at  = CURRENT_TIMESTAMP
                 WHEN NOT MATCHED THEN INSERT
                     (record_id, upload_id, list_type_id, is_active)
-                SELECT src.record_id, src.upload_id, src.list_type_id, TRUE
+                VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE)
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
             cur.execute("DROP TABLE IF EXISTS tmp_upload")
