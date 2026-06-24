@@ -32,10 +32,11 @@ def health_check():
 
 
 # Routers
-from .routers import auth, queue
+from .routers import auth, queue, dashboard, lists, dnc, recalls
 
 app.include_router(auth.router)
 app.include_router(queue.router)
-
-# Coming soon:
-# from .routers import lists, dashboard, dnc, recalls, uploads
+app.include_router(dashboard.router)
+app.include_router(lists.router)
+app.include_router(dnc.router)
+app.include_router(recalls.router)

@@ -1,0 +1,21 @@
+.env
+*.env
+.env.local
+*.p8
+*.pub
+rsa_key*
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+*.egg-info/
+node_modules/
+.next/
+.vercel/
+.DS_Store
+Thumbs.db
+
+# Google OAuth credentials
+client_secret_*.apps.googleusercontent.com
+client_secret_*.json
