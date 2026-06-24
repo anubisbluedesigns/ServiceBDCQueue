@@ -1,0 +1,425 @@
+from fastapi import APIRouter, HTTPException, status, Depends, Query
+from pydantic import BaseModel
+from typing import Optional
+from ..core.db import get_cursor
+from ..core.auth import get_current_agent, require_agent
+
+router = APIRouter(prefix="/queue", tags=["queue"])
+
+
+# ── Response models ────────────────────────────────────────────────────────
+
+class ContactHistoryItem(BaseModel):
+    log_id: int
+    logged_at: str
+    agent_name: str
+    disposition: str
+    notes: Optional[str]
+    list_name: Optional[str]
+
+
+class QueueRecord(BaseModel):
+    record_id: int
+    store_id: int
+    vin: str
+    customer_first: Optional[str]
+    customer_last: Optional[str]
+    phone_primary: Optional[str]
+    phone_cell: Optional[str]
+    email: Optional[str]
+    vehicle_year: Optional[int]
+    vehicle_make: Optional[str]
+    vehicle_model: Optional[str]
+    is_spanish: bool
+    is_dnc: bool
+    active_lists: list[dict]           # [{list_code, list_name, list_specific_data}]
+    last_contacted_at: Optional[str]
+    last_disposition: Optional[str]
+    last_contacted_by: Optional[str]
+    days_since_contact: Optional[int]
+    sales_activity: bool               # VinSolutions flag
+    contact_history: list[ContactHistoryItem]
+    queue_position: int
+    queue_total: int
+
+
+class LogCallRequest(BaseModel):
+    record_id: int
+    list_type_id: int
+    disposition: str
+    is_spanish: bool = False
+    notes: Optional[str] = None
+
+
+class LogCallResponse(BaseModel):
+    log_id: int
+    message: str
+    suppressed: bool                   # True if disposition triggers suppression
+    next_available: Optional[str]      # Date if call interval suppression applied
+
+
+# ── Helpers ────────────────────────────────────────────────────────────────
+
+def _get_active_lists(cursor, record_id: int) -> list[dict]:
+    cursor.execute(
+        """
+        SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
+               rlm.list_specific_data
+        FROM   record_list_membership rlm
+        JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
+        WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
+        ORDER  BY ltc.priority_order
+        """,
+        (record_id,),
+    )
+    return [
+        {
+            "list_type_id": r["LIST_TYPE_ID"],
+            "list_code": r["LIST_CODE"],
+            "list_name": r["LIST_NAME"],
+            "list_specific_data": r["LIST_SPECIFIC_DATA"] or {},
+        }
+        for r in cursor.fetchall()
+    ]
+
+
+def _get_contact_history(cursor, record_id: int) -> list[ContactHistoryItem]:
+    cursor.execute(
+        """
+        SELECT cl.log_id,
+               cl.logged_at::VARCHAR         AS logged_at,
+               a.first_name || ' ' || a.last_name AS agent_name,
+               cl.disposition,
+               cl.notes,
+               ltc.list_name
+        FROM   contact_log cl
+        JOIN   agents a   ON cl.agent_id    = a.agent_id
+        LEFT JOIN list_type_config ltc ON cl.list_type_id = ltc.list_type_id
+        WHERE  cl.record_id = %s
+        ORDER  BY cl.logged_at DESC
+        LIMIT  10
+        """,
+        (record_id,),
+    )
+    return [
+        ContactHistoryItem(
+            log_id=r["LOG_ID"],
+            logged_at=r["LOGGED_AT"],
+            agent_name=r["AGENT_NAME"],
+            disposition=r["DISPOSITION"],
+            notes=r["NOTES"],
+            list_name=r["LIST_NAME"],
+        )
+        for r in cursor.fetchall()
+    ]
+
+
+def _has_recent_sales_activity(cursor, vin: str, store_id: int) -> bool:
+    cursor.execute(
+        """
+        SELECT COUNT(*) AS cnt
+        FROM   vinsolutions_import
+        WHERE  vin = %s
+          AND  store_id = %s
+          AND  sales_rep IS NOT NULL
+          AND  import_date >= DATEADD('day', -30, CURRENT_DATE)
+        """,
+        (vin, store_id),
+    )
+    row = cursor.fetchone()
+    return (row["CNT"] or 0) > 0
+
+
+def _suppress_record(cursor, record_id: int, store_id: int,
+                     reason: str, source: str, days: int = None):
+    """Write an auto-suppression row and update the record flag."""
+    suppressed_until = f"DATEADD('day', {days}, CURRENT_DATE)" if days else "NULL"
+    cursor.execute(
+        f"""
+        INSERT INTO auto_suppressions
+            (record_id, store_id, reason, suppressed_until, source, is_active)
+        VALUES (%s, %s, %s, {suppressed_until}, %s, TRUE)
+        """,
+        (record_id, store_id, reason, source),
+    )
+    if reason in ("moved", "no_longer_owns", "dnc"):
+        cursor.execute(
+            """
+            UPDATE records
+            SET    is_suppressed      = TRUE,
+                   suppression_reason = %s,
+                   last_updated_at    = CURRENT_TIMESTAMP
+            WHERE  record_id = %s
+            """,
+            (reason, record_id),
+        )
+        if reason == "dnc":
+            cursor.execute(
+                "UPDATE records SET is_dnc = TRUE WHERE record_id = %s",
+                (record_id,),
+            )
+
+
+# ── Endpoints ──────────────────────────────────────────────────────────────
+
+@router.get("/next", response_model=QueueRecord)
+def get_next_record(
+    list_type_id: int = Query(..., description="Which list to work"),
+    agent: dict = Depends(require_agent),
+):
+    """
+    Returns the next record in the queue for a given list.
+    Applies all suppression rules: DNC, VinSolutions RO, call interval.
+    """
+    store_id = agent["store_id"]
+
+    with get_cursor() as cur:
+        # Get call interval for this list
+        cur.execute(
+            "SELECT min_days_between_calls FROM list_type_config WHERE list_type_id = %s",
+            (list_type_id,),
+        )
+        config = cur.fetchone()
+        if not config:
+            raise HTTPException(status_code=404, detail="List type not found")
+        min_days = config["MIN_DAYS_BETWEEN_CALLS"]
+
+        # Queue position counter
+        cur.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM   records r
+            JOIN   record_list_membership rlm
+                   ON r.record_id = rlm.record_id AND rlm.is_active = TRUE
+            WHERE  r.store_id        = %s
+              AND  rlm.list_type_id  = %s
+              AND  r.is_dnc          = FALSE
+              AND  r.is_suppressed   = FALSE
+            """,
+            (store_id, list_type_id),
+        )
+        queue_total = cur.fetchone()["TOTAL"]
+
+        # Next record: not DNC, not suppressed, outside call interval
+        # Spanish-flagged records float to top when agent is Spanish-capable
+        spanish_sort = "DESC" if agent.get("is_spanish") else "ASC"
+
+        cur.execute(
+            f"""
+            WITH last_contact AS (
+                SELECT record_id,
+                       MAX(logged_at) AS last_called
+                FROM   contact_log
+                GROUP  BY record_id
+            )
+            SELECT r.record_id,
+                   r.vin,
+                   r.customer_first,
+                   r.customer_last,
+                   r.phone_primary,
+                   r.phone_cell,
+                   r.email,
+                   r.vehicle_year,
+                   r.vehicle_make,
+                   r.vehicle_model,
+                   r.is_spanish,
+                   r.is_dnc,
+                   lc.last_called,
+                   DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) AS days_since
+            FROM   records r
+            JOIN   record_list_membership rlm
+                   ON r.record_id = rlm.record_id AND rlm.is_active = TRUE
+            LEFT JOIN last_contact lc ON r.record_id = lc.record_id
+            WHERE  r.store_id        = %s
+              AND  rlm.list_type_id  = %s
+              AND  r.is_dnc          = FALSE
+              AND  r.is_suppressed   = FALSE
+              AND (lc.last_called IS NULL
+                   OR DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) >= %s)
+            ORDER  BY r.is_spanish {spanish_sort},
+                      lc.last_called ASC NULLS FIRST
+            LIMIT  1
+            """,
+            (store_id, list_type_id, min_days),
+        )
+        row = cur.fetchone()
+        if not row:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="No records available in queue right now",
+            )
+
+        record_id = row["RECORD_ID"]
+        active_lists = _get_active_lists(cur, record_id)
+        contact_history = _get_contact_history(cur, record_id)
+        sales_activity = _has_recent_sales_activity(cur, row["VIN"], store_id)
+
+        # Queue position (rank of this record)
+        cur.execute(
+            f"""
+            WITH last_contact AS (
+                SELECT record_id, MAX(logged_at) AS last_called
+                FROM   contact_log GROUP BY record_id
+            ),
+            ranked AS (
+                SELECT r.record_id,
+                       ROW_NUMBER() OVER (
+                           ORDER BY r.is_spanish {spanish_sort},
+                                    lc.last_called ASC NULLS FIRST
+                       ) AS pos
+                FROM   records r
+                JOIN   record_list_membership rlm
+                       ON r.record_id = rlm.record_id AND rlm.is_active = TRUE
+                LEFT JOIN last_contact lc ON r.record_id = lc.record_id
+                WHERE  r.store_id       = %s
+                  AND  rlm.list_type_id = %s
+                  AND  r.is_dnc         = FALSE
+                  AND  r.is_suppressed  = FALSE
+                  AND (lc.last_called IS NULL
+                       OR DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) >= %s)
+            )
+            SELECT pos FROM ranked WHERE record_id = %s
+            """,
+            (store_id, list_type_id, min_days, record_id),
+        )
+        pos_row = cur.fetchone()
+        queue_position = pos_row["POS"] if pos_row else 1
+
+        # Last contact info
+        last_contact = contact_history[0] if contact_history else None
+
+        return QueueRecord(
+            record_id=record_id,
+            store_id=store_id,
+            vin=row["VIN"],
+            customer_first=row["CUSTOMER_FIRST"],
+            customer_last=row["CUSTOMER_LAST"],
+            phone_primary=row["PHONE_PRIMARY"],
+            phone_cell=row["PHONE_CELL"],
+            email=row["EMAIL"],
+            vehicle_year=row["VEHICLE_YEAR"],
+            vehicle_make=row["VEHICLE_MAKE"],
+            vehicle_model=row["VEHICLE_MODEL"],
+            is_spanish=row["IS_SPANISH"],
+            is_dnc=row["IS_DNC"],
+            active_lists=active_lists,
+            last_contacted_at=last_contact.logged_at if last_contact else None,
+            last_disposition=last_contact.disposition if last_contact else None,
+            last_contacted_by=last_contact.agent_name if last_contact else None,
+            days_since_contact=row["DAYS_SINCE"],
+            sales_activity=sales_activity,
+            contact_history=contact_history,
+            queue_position=queue_position,
+            queue_total=queue_total,
+        )
+
+
+@router.post("/log", response_model=LogCallResponse)
+def log_call(
+    body: LogCallRequest,
+    agent: dict = Depends(require_agent),
+):
+    """Log a call disposition and advance the queue."""
+    store_id = agent["store_id"]
+    agent_id = agent["sub"]
+
+    suppressed = False
+    next_available = None
+
+    with get_cursor() as cur:
+        # Verify record belongs to this agent's store
+        cur.execute(
+            "SELECT store_id, vin FROM records WHERE record_id = %s",
+            (body.record_id,),
+        )
+        record = cur.fetchone()
+        if not record or record["STORE_ID"] != store_id:
+            raise HTTPException(status_code=404, detail="Record not found")
+
+        # Insert contact log entry
+        cur.execute(
+            """
+            INSERT INTO contact_log
+                (record_id, agent_id, store_id, list_type_id,
+                 disposition, is_spanish, notes, is_auto)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE)
+            """,
+            (
+                body.record_id, agent_id, store_id, body.list_type_id,
+                body.disposition, body.is_spanish, body.notes,
+            ),
+        )
+
+        # Get the new log_id
+        cur.execute("SELECT MAX(log_id) AS log_id FROM contact_log WHERE record_id = %s AND agent_id = %s",
+                    (body.record_id, agent_id))
+        log_id = cur.fetchone()["LOG_ID"]
+
+        # Handle suppression dispositions
+        if body.disposition == "ON DNC LIST":
+            _suppress_record(cur, body.record_id, store_id, "dnc", "agent_disposition")
+            suppressed = True
+
+        elif body.disposition in ("Moved", "NO LONGER OWNS"):
+            reason = "moved" if body.disposition == "Moved" else "no_longer_owns"
+            _suppress_record(cur, body.record_id, store_id, reason, "agent_disposition")
+            suppressed = True
+
+        else:
+            # Apply call interval suppression
+            cur.execute(
+                "SELECT min_days_between_calls FROM list_type_config WHERE list_type_id = %s",
+                (body.list_type_id,),
+            )
+            config = cur.fetchone()
+            if config:
+                days = config["MIN_DAYS_BETWEEN_CALLS"]
+                _suppress_record(
+                    cur, body.record_id, store_id,
+                    "call_interval", "queue_rule", days=days,
+                )
+                cur.execute(
+                    f"SELECT DATEADD('day', {days}, CURRENT_DATE)::VARCHAR AS next_date"
+                )
+                next_available = cur.fetchone()["NEXT_DATE"]
+
+        # Spanish flag update
+        if body.is_spanish:
+            cur.execute(
+                "UPDATE records SET is_spanish = TRUE WHERE record_id = %s",
+                (body.record_id,),
+            )
+
+    return LogCallResponse(
+        log_id=log_id,
+        message="Call logged successfully",
+        suppressed=suppressed,
+        next_available=next_available,
+    )
+
+
+@router.get("/lists")
+def get_available_lists(agent: dict = Depends(require_agent)):
+    """Returns active list types for this agent's store, in priority order."""
+    store_id = agent["store_id"]
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
+                   ltc.priority_order, ltc.min_days_between_calls,
+                   COUNT(DISTINCT CASE
+                       WHEN r.is_dnc = FALSE AND r.is_suppressed = FALSE
+                       THEN r.record_id END) AS available_count,
+                   COUNT(DISTINCT r.record_id) AS total_count
+            FROM   list_type_config ltc
+            LEFT JOIN record_list_membership rlm
+                      ON ltc.list_type_id = rlm.list_type_id AND rlm.is_active = TRUE
+            LEFT JOIN records r ON rlm.record_id = r.record_id AND r.store_id = %s
+            WHERE  ltc.store_id   = %s
+              AND  ltc.is_active  = TRUE
+            GROUP  BY 1, 2, 3, 4, 5
+            ORDER  BY ltc.priority_order
+            """,
+            (store_id, store_id),
+        )
+        return cur.fetchall()
