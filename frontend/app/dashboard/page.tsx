@@ -181,6 +181,7 @@ export default function DashboardPage() {
   const router = useRouter();
 
   const isManager = agent && ["manager", "asst_manager", "lead"].includes(agent.role);
+  const canSetGoals = agent && ["manager", "asst_manager"].includes(agent.role);
 
   const [agentData,   setAgentData]   = useState<AgentData | null>(null);
   const [managerData, setManagerData] = useState<ManagerData | null>(null);
@@ -285,12 +286,14 @@ export default function DashboardPage() {
         {/* ── Manager section ── */}
         {isManager && managerData && (
           <>
-            {/* Goal setter */}
-            <GoalSetter
-              storeId={agent.store_id}
-              current={managerData.goals}
-              onSaved={fetchData}
-            />
+            {/* Goal setter — managers only */}
+            {canSetGoals && (
+              <GoalSetter
+                storeId={agent.store_id}
+                current={managerData.goals}
+                onSaved={fetchData}
+              />
+            )}
 
             {/* Top-line */}
             <div>

@@ -160,7 +160,7 @@ def get_goals(
 @router.post("/goals")
 def upsert_goal(
     body: SetGoalRequest,
-    agent: dict = Depends(require_lead),
+    agent: dict = Depends(require_manager),
 ):
     store_id = agent["store_id"]
     agent_id = int(agent["sub"])
