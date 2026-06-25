@@ -379,6 +379,10 @@ def log_call(
             _suppress_record(cur, body.record_id, store_id, reason, "agent_disposition")
             suppressed = True
 
+        elif body.disposition == "Skipped":
+            # Suppress for 1 day so record returns tomorrow
+            _suppress_record(cur, body.record_id, store_id, "call_interval", "queue_rule", days=1)
+
         else:
             # Apply call interval suppression
             cur.execute(

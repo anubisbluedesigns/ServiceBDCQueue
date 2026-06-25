@@ -146,7 +146,20 @@ export default function QueuePage() {
     }
   };
 
-  const handleSkip = () => fetchNext();
+  const handleSkip = async () => {
+    if (!record || !selectedList) { fetchNext(); return; }
+    try {
+      await api.post("/queue/log", {
+        record_id: record.record_id,
+        list_type_id: selectedList,
+        disposition: "Skipped",
+        notes: null,
+      });
+    } catch {
+      // skip silently — don't block queue advancement on a skip log failure
+    }
+    fetchNext();
+  };
 
   if (isLoading || !agent) return null;
 
