@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from typing import Optional
 from ..core.db import get_cursor
-from ..core.auth import require_agent, require_lead
+from ..core.auth import require_agent, require_lead, require_manager
 
 router = APIRouter(prefix="/appointments", tags=["appointments"])
 
