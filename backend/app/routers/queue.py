@@ -49,6 +49,8 @@ class LogCallRequest(BaseModel):
     disposition: str
     is_spanish: bool = False
     notes: Optional[str] = None
+    appointment_dt: Optional[str] = None   # ISO string, required when disposition = "Set Appointment"
+    appt_type: Optional[str] = None        # "Express" or "Main Shop"
 
 
 class LogCallResponse(BaseModel):
@@ -354,6 +356,18 @@ def log_call(
         cur.execute("SELECT MAX(log_id) AS log_id FROM contact_log WHERE record_id = %s AND agent_id = %s",
                     (body.record_id, agent_id))
         log_id = cur.fetchone()["LOG_ID"]
+
+        # Create appointment record if disposition is Set Appointment
+        if body.disposition == "Set Appointment" and body.appointment_dt:
+            cur.execute(
+                """
+                INSERT INTO appointments
+                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type)
+                VALUES (%s, %s, %s, %s, %s, %s)
+                """,
+                (log_id, body.record_id, agent_id, store_id,
+                 body.appointment_dt, body.appt_type or "Main Shop"),
+            )
 
         # Handle suppression dispositions
         if body.disposition == "ON DNC LIST":
