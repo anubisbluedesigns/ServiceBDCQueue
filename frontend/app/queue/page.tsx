@@ -307,13 +307,24 @@ export default function QueuePage() {
                 </div>
               </div>
 
-              {/* List-specific extra fields */}
-              {record.list_specific_data && Object.keys(record.list_specific_data).length > 0 && (
-                <div className="bg-gray-50 rounded-lg p-3 text-sm text-gray-700 grid grid-cols-2 gap-x-4 gap-y-1">
-                  {Object.entries(record.list_specific_data).map(([k, v]) => (
-                    <div key={k}>
-                      <span className="text-gray-400 text-xs">{k}: </span>
-                      <span>{String(v)}</span>
+              {/* Recall details */}
+              {record.active_lists?.some((l: any) => l.list_code === "RECALL") && (
+                <div className="flex flex-col gap-2">
+                  {record.active_lists.filter((l: any) => l.list_code === "RECALL").map((l: any) => (
+                    <div key={l.list_type_id} className="bg-amber-50 border border-amber-200 rounded-lg p-3">
+                      <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">Open Recall</p>
+                      {l.recall_info ? (
+                        <div className="flex flex-col gap-0.5 text-sm text-gray-800">
+                          <p className="font-medium">{l.recall_info.description}</p>
+                          <div className="flex gap-3 text-xs text-gray-500 mt-1">
+                            {l.recall_info.recall_type   && <span>Type: {l.recall_info.recall_type}</span>}
+                            {l.recall_info.recall_status && <span>Status: {l.recall_info.recall_status}</span>}
+                            {l.recall_info.campaign_code && <span>Campaign: {l.recall_info.campaign_code}</span>}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-gray-600">{l.list_name}</p>
+                      )}
                     </div>
                   ))}
                 </div>

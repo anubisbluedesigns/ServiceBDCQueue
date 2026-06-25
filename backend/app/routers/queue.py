@@ -67,23 +67,38 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
     cursor.execute(
         """
         SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
-               rlm.list_specific_data
+               rlm.list_specific_data,
+               rr.campaign_code, rr.procedure_code,
+               rr.recall_type, rr.recall_status, rr.description AS recall_description
         FROM   record_list_membership rlm
         JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
+        LEFT JOIN recall_reference rr
+               ON  ltc.list_code = 'RECALL'
+               AND rr.store_id   = ltc.store_id
+               AND rr.campaign_code = rlm.list_specific_data:campaign_code::VARCHAR
         WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
         ORDER  BY ltc.priority_order
         """,
         (record_id,),
     )
-    return [
-        {
+    rows = []
+    for r in cursor.fetchall():
+        entry = {
             "list_type_id": r["LIST_TYPE_ID"],
             "list_code": r["LIST_CODE"],
             "list_name": r["LIST_NAME"],
             "list_specific_data": r["LIST_SPECIFIC_DATA"] or {},
         }
-        for r in cursor.fetchall()
-    ]
+        if r["LIST_CODE"] == "RECALL" and r["RECALL_DESCRIPTION"]:
+            entry["recall_info"] = {
+                "campaign_code":    r["CAMPAIGN_CODE"],
+                "procedure_code":   r["PROCEDURE_CODE"],
+                "recall_type":      r["RECALL_TYPE"],
+                "recall_status":    r["RECALL_STATUS"],
+                "description":      r["RECALL_DESCRIPTION"],
+            }
+        rows.append(entry)
+    return rows
 
 
 def _get_contact_history(cursor, record_id: int) -> list[ContactHistoryItem]:
@@ -370,8 +385,8 @@ def log_call(
             cur.execute(
                 """
                 INSERT INTO appointments
-                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type)
-                VALUES (%s, %s, %s, %s, %s, %s)
+                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type, show_status)
+                VALUES (%s, %s, %s, %s, %s, %s, 'Showed')
                 """,
                 (log_id, body.record_id, agent_id, store_id,
                  body.appointment_dt, body.appt_type or "Main Shop"),
@@ -474,8 +489,8 @@ def log_inbound(
             cur.execute(
                 """
                 INSERT INTO appointments
-                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type)
-                VALUES (%s, NULL, %s, %s, %s, %s)
+                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type, show_status)
+                VALUES (%s, NULL, %s, %s, %s, %s, 'Showed')
                 """,
                 (log_id, agent_id, store_id,
                  body.appointment_dt, body.appt_type or "Main Shop"),

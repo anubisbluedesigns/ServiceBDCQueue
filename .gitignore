@@ -19,3 +19,5 @@ Thumbs.db
 # Google OAuth credentials
 client_secret_*.apps.googleusercontent.com
 client_secret_*.json
+
+.vercel

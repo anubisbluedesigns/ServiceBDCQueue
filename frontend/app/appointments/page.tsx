@@ -237,15 +237,6 @@ export default function AppointmentsPage() {
                       {a.SHOW_STATUS}
                     </span>
 
-                    {a.SHOW_STATUS !== "Showed" && (
-                      <button
-                        onClick={() => markStatus(a.APPOINTMENT_ID, "Showed")}
-                        disabled={marking === a.APPOINTMENT_ID}
-                        className="text-xs px-2 py-1 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-40"
-                      >
-                        Showed
-                      </button>
-                    )}
                     {a.SHOW_STATUS !== "No-Show" && (
                       <button
                         onClick={() => markStatus(a.APPOINTMENT_ID, "No-Show")}
@@ -255,13 +246,13 @@ export default function AppointmentsPage() {
                         No-Show
                       </button>
                     )}
-                    {a.SHOW_STATUS !== "Pending" && (
+                    {a.SHOW_STATUS === "No-Show" && (
                       <button
-                        onClick={() => markStatus(a.APPOINTMENT_ID, "Pending")}
+                        onClick={() => markStatus(a.APPOINTMENT_ID, "Showed")}
                         disabled={marking === a.APPOINTMENT_ID}
                         className="text-xs px-2 py-1 border border-gray-300 text-gray-600 rounded-md hover:bg-gray-50 disabled:opacity-40"
                       >
-                        Reset
+                        Undo
                       </button>
                     )}
                   </div>
