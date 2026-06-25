@@ -185,10 +185,54 @@ def agent_dashboard(
         )
         breakdown = cur.fetchall()
 
+        # Monthly goals + pace
+        cur.execute(
+            """
+            SELECT outbound_goal, appt_set_goal, appt_show_goal
+            FROM goals
+            WHERE store_id = %s AND goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+            """,
+            (store_id,),
+        )
+        goals_row = cur.fetchone()
+
+        # Show rate this month
+        cur.execute(
+            """
+            SELECT
+                COUNT(CASE WHEN show_status = 'Showed'  THEN 1 END) AS showed,
+                COUNT(CASE WHEN show_status = 'No-Show' THEN 1 END) AS no_show
+            FROM appointments
+            WHERE store_id   = %s
+              AND created_at >= DATE_TRUNC('month', CURRENT_DATE)
+            """,
+            (store_id,),
+        )
+        show_row = cur.fetchone()
+
+        # Days elapsed this month for pace calculation
+        cur.execute(
+            """
+            SELECT
+                DATEDIFF('day', DATE_TRUNC('month', CURRENT_DATE), CURRENT_DATE) + 1 AS days_elapsed,
+                DAY(LAST_DAY(CURRENT_DATE)) AS days_in_month
+            """
+        )
+        pace_row = cur.fetchone()
+
+    goals = {
+        "outbound_goal":  goals_row["OUTBOUND_GOAL"]  if goals_row else None,
+        "appt_set_goal":  goals_row["APPT_SET_GOAL"]  if goals_row else None,
+        "appt_show_goal": goals_row["APPT_SHOW_GOAL"] if goals_row else None,
+    }
+    days_elapsed  = pace_row["DAYS_ELAPSED"]
+    days_in_month = pace_row["DAYS_IN_MONTH"]
+    pace_pct      = round(days_elapsed / days_in_month * 100, 1) if days_in_month else 0
+
     return {
         "today": {
-            "total_calls":   today["TOTAL_CALLS"],
-            "appts_set":     today["APPTS_SET"],
+            "total_calls":    today["TOTAL_CALLS"],
+            "appts_set":      today["APPTS_SET"],
             "outbound_calls": today["OUTBOUND_CALLS"],
             "team_avg_calls": team_today["AVG_CALLS"],
             "team_avg_appts": team_today["AVG_APPTS"],
@@ -204,6 +248,14 @@ def agent_dashboard(
             "agent_appts":  month_agent["APPTS_SET"],
             "team_calls":   month_team["TOTAL_CALLS"],
             "team_appts":   month_team["APPTS_SET"],
+        },
+        "goals":      goals,
+        "pace_pct":   pace_pct,
+        "days_elapsed":  days_elapsed,
+        "days_in_month": days_in_month,
+        "show_rate": {
+            "showed":  show_row["SHOWED"],
+            "no_show": show_row["NO_SHOW"],
         },
         "list_progress": list_progress,
         "rep_breakdown":  breakdown,
@@ -374,6 +426,63 @@ def manager_dashboard(
         )
         rep_totals = cur.fetchall()
 
+        # Monthly goals
+        cur.execute(
+            f"""
+            SELECT outbound_goal, appt_set_goal, appt_show_goal
+            FROM goals
+            WHERE goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+              {'AND store_id = %s' if store_id else ''}
+            """,
+            params_store,
+        )
+        goals_row = cur.fetchone()
+
+        # Show rate this month
+        cur.execute(
+            f"""
+            SELECT
+                COUNT(CASE WHEN show_status = 'Showed'  THEN 1 END) AS showed,
+                COUNT(CASE WHEN show_status = 'No-Show' THEN 1 END) AS no_show,
+                COUNT(CASE WHEN show_status = 'Pending' THEN 1 END) AS pending
+            FROM appointments
+            WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)
+              {'AND store_id = %s' if store_id else ''}
+            """,
+            params_store,
+        )
+        show_row = cur.fetchone()
+
+        # Rolling 12-month trend
+        cur.execute(
+            f"""
+            SELECT
+                DATE_TRUNC('month', cl.logged_at)::DATE  AS month,
+                COUNT(*)                                  AS total_calls,
+                COUNT(CASE WHEN cl.disposition = 'Set Appointment' THEN 1 END) AS appts_set,
+                COUNT(CASE WHEN a.show_status  = 'Showed'          THEN 1 END) AS appts_showed
+            FROM contact_log cl
+            LEFT JOIN appointments a ON a.log_id = cl.log_id
+            WHERE cl.is_auto    = FALSE
+              AND cl.logged_at >= DATEADD('month', -11, DATE_TRUNC('month', CURRENT_DATE))
+              {store_filter}
+            GROUP BY 1
+            ORDER BY 1
+            """,
+            params_store,
+        )
+        trend = cur.fetchall()
+
+        # Days elapsed for pace
+        cur.execute(
+            """
+            SELECT
+                DATEDIFF('day', DATE_TRUNC('month', CURRENT_DATE), CURRENT_DATE) + 1 AS days_elapsed,
+                DAY(LAST_DAY(CURRENT_DATE)) AS days_in_month
+            """
+        )
+        pace_row = cur.fetchone()
+
     # Alert logic — flag lists where completion % lags top list by >30 points
     if by_list:
         max_pct = max(
@@ -405,16 +514,34 @@ def manager_dashboard(
         # Flag if >50% of effort on one list
         rep["skewed"] = any(v > 50 for v in rep_pcts.values())
 
+    days_elapsed  = pace_row["DAYS_ELAPSED"]
+    days_in_month = pace_row["DAYS_IN_MONTH"]
+    pace_pct      = round(days_elapsed / days_in_month * 100, 1) if days_in_month else 0
+
     return {
         "topline": {
-            "total_calls":    topline["TOTAL_CALLS"],
-            "total_appts":    topline["TOTAL_APPTS"],
-            "active_agents":  topline["ACTIVE_AGENTS"],
+            "total_calls":     topline["TOTAL_CALLS"],
+            "total_appts":     topline["TOTAL_APPTS"],
+            "active_agents":   topline["ACTIVE_AGENTS"],
             "avg_hrs_between": avg_hrs["AVG_HRS"],
-            "dnc_today":      dnc_today["TOTAL_DNC"],
-            "dnc_moved":      dnc_today["MOVED"],
-            "dnc_no_longer":  dnc_today["NO_LONGER_OWNS"],
+            "dnc_today":       dnc_today["TOTAL_DNC"],
+            "dnc_moved":       dnc_today["MOVED"],
+            "dnc_no_longer":   dnc_today["NO_LONGER_OWNS"],
         },
+        "goals": {
+            "outbound_goal":  goals_row["OUTBOUND_GOAL"]  if goals_row else None,
+            "appt_set_goal":  goals_row["APPT_SET_GOAL"]  if goals_row else None,
+            "appt_show_goal": goals_row["APPT_SHOW_GOAL"] if goals_row else None,
+        },
+        "show_rate": {
+            "showed":  show_row["SHOWED"],
+            "no_show": show_row["NO_SHOW"],
+            "pending": show_row["PENDING"],
+        },
+        "pace_pct":      pace_pct,
+        "days_elapsed":  days_elapsed,
+        "days_in_month": days_in_month,
+        "trend":         [dict(r) for r in trend],
         "by_list":           by_list,
         "rep_list_breakdown": rep_list_breakdown,
         "rep_totals":        rep_totals,
