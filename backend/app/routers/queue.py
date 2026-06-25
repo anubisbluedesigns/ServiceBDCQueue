@@ -64,6 +64,8 @@ class LogCallResponse(BaseModel):
 # ── Helpers ────────────────────────────────────────────────────────────────
 
 def _get_active_lists(cursor, record_id: int) -> list[dict]:
+    import json as _json
+
     cursor.execute(
         """
         SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
@@ -78,13 +80,38 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
     )
     list_rows = cursor.fetchall()
 
+    # Collect store_ids that need recall data
+    recall_store_ids = list({r["STORE_ID"] for r in list_rows if r["LIST_CODE"] == "RECALL"})
+
+    # Fetch ALL recall_reference rows for those stores in one query
+    recall_by_store: dict = {}
+    if recall_store_ids:
+        placeholders = ", ".join(["%s"] * len(recall_store_ids))
+        cursor.execute(
+            f"""
+            SELECT store_id, campaign_code, procedure_code,
+                   recall_type, recall_status, description
+            FROM   recall_reference
+            WHERE  store_id IN ({placeholders})
+            ORDER  BY campaign_code, procedure_code
+            """,
+            recall_store_ids,
+        )
+        for rc in cursor.fetchall():
+            sid = rc["STORE_ID"]
+            recall_by_store.setdefault(sid, []).append({
+                "campaign_code":  rc["CAMPAIGN_CODE"],
+                "procedure_code": rc["PROCEDURE_CODE"],
+                "recall_type":    rc["RECALL_TYPE"],
+                "recall_status":  rc["RECALL_STATUS"],
+                "description":    rc["DESCRIPTION"],
+            })
+
     rows = []
     for r in list_rows:
         raw_lsd = r["LIST_SPECIFIC_DATA"]
-        # Snowflake may return a string, dict, or None depending on driver version
         if isinstance(raw_lsd, str):
             try:
-                import json as _json
                 lsd = _json.loads(raw_lsd)
             except Exception:
                 lsd = {}
@@ -100,35 +127,12 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
             "list_specific_data": lsd,
         }
         if r["LIST_CODE"] == "RECALL":
+            all_recalls = recall_by_store.get(r["STORE_ID"], [])
             campaigns = lsd.get("_recall_campaigns") if lsd else None
             if campaigns:
-                placeholders = ", ".join(["%s"] * len(campaigns))
-                cursor.execute(
-                    f"""
-                    SELECT campaign_code, procedure_code,
-                           recall_type, recall_status, description
-                    FROM   recall_reference
-                    WHERE  store_id = %s AND campaign_code IN ({placeholders})
-                    ORDER  BY campaign_code, procedure_code
-                    """,
-                    [r["STORE_ID"]] + campaigns,
-                )
+                entry["recalls"] = [rc for rc in all_recalls if rc["campaign_code"] in campaigns]
             else:
-                # Fallback: show all recalls for this store
-                cursor.execute(
-                    """
-                    SELECT campaign_code, procedure_code,
-                           recall_type, recall_status, description
-                    FROM   recall_reference
-                    WHERE  store_id = %s
-                    ORDER  BY campaign_code, procedure_code
-                    """,
-                    (r["STORE_ID"],),
-                )
-            entry["recalls"] = [
-                {k.lower(): v for k, v in dict(rc).items()}
-                for rc in cursor.fetchall()
-            ]
+                entry["recalls"] = all_recalls
         rows.append(entry)
     return rows
 
