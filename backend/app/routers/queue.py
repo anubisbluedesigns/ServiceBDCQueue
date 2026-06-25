@@ -78,42 +78,44 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
     )
     list_rows = cursor.fetchall()
 
-    # Fetch recall details for any store where this record is on a RECALL list
-    recall_store_ids = list({r["STORE_ID"] for r in list_rows if r["LIST_CODE"] == "RECALL"})
-    recall_data = []
-    if recall_store_ids:
-        placeholders = ", ".join(["%s"] * len(recall_store_ids))
-        cursor.execute(
-            f"""
-            SELECT store_id, campaign_code, procedure_code,
-                   recall_type, recall_status, description
-            FROM   recall_reference
-            WHERE  store_id IN ({placeholders})
-            ORDER  BY campaign_code, procedure_code
-            """,
-            recall_store_ids,
-        )
-        recall_data = [dict(r) for r in cursor.fetchall()]
-
     rows = []
     for r in list_rows:
+        lsd = r["LIST_SPECIFIC_DATA"] or {}
         entry = {
             "list_type_id": r["LIST_TYPE_ID"],
             "list_code": r["LIST_CODE"],
             "list_name": r["LIST_NAME"],
-            "list_specific_data": r["LIST_SPECIFIC_DATA"] or {},
+            "list_specific_data": lsd,
         }
         if r["LIST_CODE"] == "RECALL":
-            entry["recalls"] = [
-                {
-                    "campaign_code":  rc["CAMPAIGN_CODE"],
-                    "procedure_code": rc["PROCEDURE_CODE"],
-                    "recall_type":    rc["RECALL_TYPE"],
-                    "recall_status":  rc["RECALL_STATUS"],
-                    "description":    rc["DESCRIPTION"],
-                }
-                for rc in recall_data if rc["STORE_ID"] == r["STORE_ID"]
-            ]
+            # Filter recall_reference to only campaigns this customer has
+            campaigns = lsd.get("_recall_campaigns") if isinstance(lsd, dict) else None
+            if campaigns:
+                placeholders = ", ".join(["%s"] * len(campaigns))
+                cursor.execute(
+                    f"""
+                    SELECT campaign_code, procedure_code,
+                           recall_type, recall_status, description
+                    FROM   recall_reference
+                    WHERE  store_id = %s AND campaign_code IN ({placeholders})
+                    ORDER  BY campaign_code, procedure_code
+                    """,
+                    [r["STORE_ID"]] + campaigns,
+                )
+                entry["recalls"] = [dict(rc) for rc in cursor.fetchall()]
+            else:
+                # Fallback: show all recalls for the store (older uploads without campaign data)
+                cursor.execute(
+                    """
+                    SELECT campaign_code, procedure_code,
+                           recall_type, recall_status, description
+                    FROM   recall_reference
+                    WHERE  store_id = %s
+                    ORDER  BY campaign_code, procedure_code
+                    """,
+                    (r["STORE_ID"],),
+                )
+                entry["recalls"] = [dict(rc) for rc in cursor.fetchall()]
         rows.append(entry)
     return rows
 

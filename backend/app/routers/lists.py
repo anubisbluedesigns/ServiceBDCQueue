@@ -437,8 +437,11 @@ async def upload_confirm(
         is_recall_list = any(v for v in recall_cols.values())
 
         rows = []
-        recall_rows = {}   # keyed by (campaign_code, procedure_code) to deduplicate
+        recall_rows = {}        # keyed by (campaign_code, procedure_code) → reference data
+        vin_campaigns = {}      # keyed by vin → list of campaign_code strings
         skipped = 0
+
+        recall_csv_cols = {v for v in recall_cols.values() if v}
 
         for _, row in df.iterrows():
             vin = str(row.get(vin_col, "") or "").strip().upper()
@@ -450,7 +453,7 @@ async def upload_confirm(
                 col = mapping.get(key, "")
                 return _safe(row.get(col)) if col else None
 
-            # Collect recall reference data from this row
+            # Collect recall reference data and per-VIN campaign codes
             if is_recall_list:
                 campaign = _safe(row.get(recall_cols["campaign_code"])) if recall_cols["campaign_code"] else None
                 if campaign:
@@ -466,13 +469,19 @@ async def upload_confirm(
                             _safe(row.get(recall_cols["recall_status"]))  if recall_cols["recall_status"] else None,
                             _safe(row.get(recall_cols["description"]))    if recall_cols["description"]   else None,
                         )
+                    if vin not in vin_campaigns:
+                        vin_campaigns[vin] = []
+                    if campaign not in vin_campaigns[vin]:
+                        vin_campaigns[vin].append(campaign)
 
             # Extra fields exclude recall cols (they go to recall_reference)
-            recall_csv_cols = {v for v in recall_cols.values() if v}
             extra = {
                 str(c): _safe(v) for c, v in row.items()
                 if c not in mapped_cols and c not in recall_csv_cols
             }
+            # Store campaign codes on the membership so we can filter per-customer
+            if is_recall_list and vin in vin_campaigns:
+                extra["_recall_campaigns"] = vin_campaigns[vin]
 
             rows.append((
                 vin, store_id,
@@ -485,13 +494,29 @@ async def upload_confirm(
                 json.dumps(extra),
             ))
 
-        # Deduplicate rows by VIN for the records/membership tables
+        # Deduplicate rows by VIN — keep last extra (has all campaigns collected so far)
+        # Re-process to accumulate all campaigns per VIN across multiple rows
+        vin_extra = {}
+        for r in rows:
+            vin = r[0]
+            extra_val = json.loads(r[11])
+            if vin not in vin_extra:
+                vin_extra[vin] = extra_val
+            else:
+                # Merge campaign lists
+                existing = vin_extra[vin].get("_recall_campaigns", [])
+                incoming = extra_val.get("_recall_campaigns", [])
+                merged = list(dict.fromkeys(existing + incoming))  # dedupe, preserve order
+                vin_extra[vin] = {**vin_extra[vin], "_recall_campaigns": merged}
+
         seen_vins = set()
         deduped_rows = []
         for r in rows:
-            if r[0] not in seen_vins:
-                seen_vins.add(r[0])
-                deduped_rows.append(r)
+            vin = r[0]
+            if vin not in seen_vins:
+                seen_vins.add(vin)
+                # Replace extra with the fully merged version
+                deduped_rows.append(r[:11] + (json.dumps(vin_extra[vin]),))
 
         inserted = len(deduped_rows)
 
