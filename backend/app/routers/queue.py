@@ -80,7 +80,19 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
 
     rows = []
     for r in list_rows:
-        lsd = r["LIST_SPECIFIC_DATA"] or {}
+        raw_lsd = r["LIST_SPECIFIC_DATA"]
+        # Snowflake may return a string, dict, or None depending on driver version
+        if isinstance(raw_lsd, str):
+            try:
+                import json as _json
+                lsd = _json.loads(raw_lsd)
+            except Exception:
+                lsd = {}
+        elif isinstance(raw_lsd, dict):
+            lsd = raw_lsd
+        else:
+            lsd = {}
+
         entry = {
             "list_type_id": r["LIST_TYPE_ID"],
             "list_code": r["LIST_CODE"],
@@ -88,8 +100,7 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
             "list_specific_data": lsd,
         }
         if r["LIST_CODE"] == "RECALL":
-            # Filter recall_reference to only campaigns this customer has
-            campaigns = lsd.get("_recall_campaigns") if isinstance(lsd, dict) else None
+            campaigns = lsd.get("_recall_campaigns") if lsd else None
             if campaigns:
                 placeholders = ", ".join(["%s"] * len(campaigns))
                 cursor.execute(
@@ -102,9 +113,8 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
                     """,
                     [r["STORE_ID"]] + campaigns,
                 )
-                entry["recalls"] = [dict(rc) for rc in cursor.fetchall()]
             else:
-                # Fallback: show all recalls for the store (older uploads without campaign data)
+                # Fallback: show all recalls for this store
                 cursor.execute(
                     """
                     SELECT campaign_code, procedure_code,
@@ -115,7 +125,10 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
                     """,
                     (r["STORE_ID"],),
                 )
-                entry["recalls"] = [dict(rc) for rc in cursor.fetchall()]
+            entry["recalls"] = [
+                {k.lower(): v for k, v in dict(rc).items()}
+                for rc in cursor.fetchall()
+            ]
         rows.append(entry)
     return rows
 
