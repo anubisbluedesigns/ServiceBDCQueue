@@ -67,36 +67,53 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
     cursor.execute(
         """
         SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
-               rlm.list_specific_data,
-               rr.campaign_code, rr.procedure_code,
-               rr.recall_type, rr.recall_status, rr.description AS recall_description
+               ltc.store_id,
+               rlm.list_specific_data
         FROM   record_list_membership rlm
         JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
-        LEFT JOIN recall_reference rr
-               ON  ltc.list_code = 'RECALL'
-               AND rr.store_id   = ltc.store_id
-               AND rr.campaign_code = rlm.list_specific_data:campaign_code::VARCHAR
         WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
         ORDER  BY ltc.priority_order
         """,
         (record_id,),
     )
+    list_rows = cursor.fetchall()
+
+    # Fetch recall details for any store where this record is on a RECALL list
+    recall_store_ids = list({r["STORE_ID"] for r in list_rows if r["LIST_CODE"] == "RECALL"})
+    recall_data = []
+    if recall_store_ids:
+        placeholders = ", ".join(["%s"] * len(recall_store_ids))
+        cursor.execute(
+            f"""
+            SELECT store_id, campaign_code, procedure_code,
+                   recall_type, recall_status, description
+            FROM   recall_reference
+            WHERE  store_id IN ({placeholders})
+            ORDER  BY campaign_code, procedure_code
+            """,
+            recall_store_ids,
+        )
+        recall_data = [dict(r) for r in cursor.fetchall()]
+
     rows = []
-    for r in cursor.fetchall():
+    for r in list_rows:
         entry = {
             "list_type_id": r["LIST_TYPE_ID"],
             "list_code": r["LIST_CODE"],
             "list_name": r["LIST_NAME"],
             "list_specific_data": r["LIST_SPECIFIC_DATA"] or {},
         }
-        if r["LIST_CODE"] == "RECALL" and r["RECALL_DESCRIPTION"]:
-            entry["recall_info"] = {
-                "campaign_code":    r["CAMPAIGN_CODE"],
-                "procedure_code":   r["PROCEDURE_CODE"],
-                "recall_type":      r["RECALL_TYPE"],
-                "recall_status":    r["RECALL_STATUS"],
-                "description":      r["RECALL_DESCRIPTION"],
-            }
+        if r["LIST_CODE"] == "RECALL":
+            entry["recalls"] = [
+                {
+                    "campaign_code":  rc["CAMPAIGN_CODE"],
+                    "procedure_code": rc["PROCEDURE_CODE"],
+                    "recall_type":    rc["RECALL_TYPE"],
+                    "recall_status":  rc["RECALL_STATUS"],
+                    "description":    rc["DESCRIPTION"],
+                }
+                for rc in recall_data if rc["STORE_ID"] == r["STORE_ID"]
+            ]
         rows.append(entry)
     return rows
 

@@ -309,24 +309,26 @@ export default function QueuePage() {
 
               {/* Recall details */}
               {record.active_lists?.some((l: any) => l.list_code === "RECALL") && (
-                <div className="flex flex-col gap-2">
-                  {record.active_lists.filter((l: any) => l.list_code === "RECALL").map((l: any) => (
-                    <div key={l.list_type_id} className="bg-amber-50 border border-amber-200 rounded-lg p-3">
-                      <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide mb-1">Open Recall</p>
-                      {l.recall_info ? (
-                        <div className="flex flex-col gap-0.5 text-sm text-gray-800">
-                          <p className="font-medium">{l.recall_info.description}</p>
-                          <div className="flex gap-3 text-xs text-gray-500 mt-1">
-                            {l.recall_info.recall_type   && <span>Type: {l.recall_info.recall_type}</span>}
-                            {l.recall_info.recall_status && <span>Status: {l.recall_info.recall_status}</span>}
-                            {l.recall_info.campaign_code && <span>Campaign: {l.recall_info.campaign_code}</span>}
-                          </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 flex flex-col gap-2">
+                  <p className="text-xs font-semibold text-amber-700 uppercase tracking-wide">Open Recalls</p>
+                  {record.active_lists
+                    .filter((l: any) => l.list_code === "RECALL")
+                    .flatMap((l: any) => l.recalls ?? [])
+                    .map((rc: any, i: number) => (
+                      <div key={i} className="text-sm text-gray-800 border-t border-amber-200 pt-2 first:border-0 first:pt-0">
+                        {rc.description && <p className="font-medium">{rc.description}</p>}
+                        <div className="flex flex-wrap gap-3 text-xs text-gray-500 mt-0.5">
+                          <span>Campaign: <span className="font-medium text-gray-700">{rc.campaign_code}</span></span>
+                          {rc.procedure_code && <span>Procedure: <span className="font-medium text-gray-700">{rc.procedure_code}</span></span>}
+                          {rc.recall_type    && <span>Type: {rc.recall_type}</span>}
+                          {rc.recall_status  && <span>Status: {rc.recall_status}</span>}
                         </div>
-                      ) : (
-                        <p className="text-sm text-gray-600">{l.list_name}</p>
-                      )}
-                    </div>
-                  ))}
+                      </div>
+                    ))
+                  }
+                  {record.active_lists.filter((l: any) => l.list_code === "RECALL").every((l: any) => !l.recalls?.length) && (
+                    <p className="text-sm text-gray-500">No recall details on file.</p>
+                  )}
                 </div>
               )}
 
