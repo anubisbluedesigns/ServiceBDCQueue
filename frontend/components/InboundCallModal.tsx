@@ -26,6 +26,7 @@ interface Props {
 export default function InboundCallModal({ onClose }: Props) {
   const [customerName, setCustomerName] = useState("");
   const [phone, setPhone]               = useState("");
+  const [email, setEmail]               = useState("");
   const [disposition, setDisposition]   = useState("");
   const [notes, setNotes]               = useState("");
   const [apptDate, setApptDate]         = useState("");
@@ -36,6 +37,8 @@ export default function InboundCallModal({ onClose }: Props) {
   const needsAppt = disposition === "Set Appointment";
 
   const handleSave = async () => {
+    if (!customerName.trim()) { toast.error("Enter customer name."); return; }
+    if (!phone.trim()) { toast.error("Enter phone number."); return; }
     if (!disposition) { toast.error("Select a disposition."); return; }
     if (needsAppt && (!apptDate || !apptTime)) {
       toast.error("Enter appointment date and time.");
@@ -45,8 +48,9 @@ export default function InboundCallModal({ onClose }: Props) {
     try {
       const apptDt = needsAppt ? `${apptDate}T${apptTime}:00` : undefined;
       await api.post("/queue/log-inbound", {
-        customer_name:  customerName || null,
-        phone:          phone || null,
+        customer_name:  customerName.trim(),
+        phone:          phone.trim(),
+        email:          email.trim() || null,
         disposition,
         notes:          notes || null,
         appointment_dt: apptDt,
@@ -77,28 +81,38 @@ export default function InboundCallModal({ onClose }: Props) {
           </button>
         </div>
 
-        {/* Optional customer info */}
+        {/* Customer info */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Customer Name</label>
+            <label className="text-xs text-gray-500 block mb-1">Customer Name <span className="text-red-500">*</span></label>
             <input
               type="text"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
-              placeholder="Optional"
+              placeholder="First Last"
               className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Phone</label>
+            <label className="text-xs text-gray-500 block mb-1">Phone <span className="text-red-500">*</span></label>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
-              placeholder="Optional"
+              placeholder="208-555-0100"
               className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
+        </div>
+        <div>
+          <label className="text-xs text-gray-500 block mb-1">Email</label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="customer@email.com"
+            className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
         </div>
 
         {/* Disposition */}

@@ -425,8 +425,9 @@ def log_call(
 
 
 class LogInboundRequest(BaseModel):
-    customer_name: Optional[str] = None
-    phone: Optional[str] = None
+    customer_name: str
+    phone: str
+    email: Optional[str] = None
     disposition: str
     notes: Optional[str] = None
     appointment_dt: Optional[str] = None
@@ -456,11 +457,11 @@ def log_inbound(
             INSERT INTO contact_log
                 (record_id, agent_id, store_id, list_type_id,
                  disposition, notes, is_auto, call_direction,
-                 customer_name_override, phone_override)
-            VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s)
+                 customer_name_override, phone_override, email_override)
+            VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s, %s)
             """,
             (agent_id, store_id, body.disposition, body.notes,
-             body.customer_name, body.phone),
+             body.customer_name, body.phone, body.email),
         )
 
         cur.execute(
