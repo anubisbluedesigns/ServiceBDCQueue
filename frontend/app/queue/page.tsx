@@ -43,17 +43,18 @@ interface QueueRecord {
 }
 
 const DISPOSITIONS = [
-  "Left Voicemail",
-  "No Answer",
   "Set Appointment",
-  "Scheduled – Already Has Appt",
-  "Not Interested",
-  "Wrong Number",
-  "Moved / No Longer Owns",
-  "Do Not Call",
-  "Callback Requested",
-  "In Shop",
-  "Declined Service",
+  "Voicemail",
+  "No VM",
+  "Follow Up Promised",
+  "Appt Exists / Already Done",
+  "guest hung up",
+  "ON DNC LIST",
+  "Moved",
+  "NO LONGER OWNS",
+  "not needed yet",
+  "wrong number",
+  "Spanish",
 ];
 
 export default function QueuePage() {
@@ -317,7 +318,7 @@ export default function QueuePage() {
                       }`}
                     >
                       {d === "Set Appointment" && <Calendar size={13} className="inline mr-1" />}
-                      {d === "Do Not Call" && <PhoneOff size={13} className="inline mr-1" />}
+                      {d === "ON DNC LIST" && <PhoneOff size={13} className="inline mr-1" />}
                       {d}
                     </button>
                   ))}
