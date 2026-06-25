@@ -238,11 +238,17 @@ def get_next_record(
               AND  r.is_suppressed   = FALSE
               AND (lc.last_called IS NULL
                    OR DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) >= %s)
+              AND  r.record_id NOT IN (
+                   SELECT record_id FROM auto_suppressions
+                   WHERE  store_id   = %s
+                     AND  is_active  = TRUE
+                     AND  (suppressed_until IS NULL OR suppressed_until > CURRENT_TIMESTAMP)
+              )
             ORDER  BY r.is_spanish {spanish_sort},
                       lc.last_called ASC NULLS FIRST
             LIMIT  1
             """,
-            (store_id, list_type_id, min_days),
+            (store_id, list_type_id, min_days, store_id),
         )
         row = cur.fetchone()
         if not row:
