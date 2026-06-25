@@ -249,7 +249,7 @@ export default function DashboardPage() {
   );
 
   const d = agentData!;
-  const showRate = d.show_rate.showed + d.show_rate.no_show > 0
+  const showRate = d.show_rate && (d.show_rate.showed + d.show_rate.no_show) > 0
     ? Math.round(d.show_rate.showed / (d.show_rate.showed + d.show_rate.no_show) * 100)
     : null;
 
