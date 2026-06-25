@@ -36,7 +36,7 @@ interface ManagerData {
   days_elapsed: number;
   days_in_month: number;
   trend: { MONTH: string; TOTAL_CALLS: number; APPTS_SET: number; APPTS_SHOWED: number }[];
-  rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; skewed: boolean; missing_lists: number[] }[];
+  rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number> }[];
   by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
 }
 
