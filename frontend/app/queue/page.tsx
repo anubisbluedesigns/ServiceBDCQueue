@@ -69,6 +69,9 @@ export default function QueuePage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [showHistory, setShowHistory] = useState(false);
+  const [apptDate, setApptDate] = useState("");
+  const [apptTime, setApptTime] = useState("");
+  const [apptType, setApptType] = useState<"Express" | "Main Shop">("Main Shop");
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -89,6 +92,9 @@ export default function QueuePage() {
     setDisposition("");
     setNotes("");
     setShowHistory(false);
+    setApptDate("");
+    setApptTime("");
+    setApptType("Main Shop");
     try {
       const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
       setRecord(res.data);
@@ -112,13 +118,24 @@ export default function QueuePage() {
       toast.error("Select a disposition before logging.");
       return;
     }
+    if (disposition === "Set Appointment" && !apptDate) {
+      toast.error("Enter an appointment date.");
+      return;
+    }
     setSubmitting(true);
+
+    const apptDt = disposition === "Set Appointment" && apptDate
+      ? `${apptDate}T${apptTime || "08:00"}:00`
+      : undefined;
+
     try {
       await api.post("/queue/log", {
         record_id: record.record_id,
         list_type_id: selectedList,
         disposition,
         notes,
+        appointment_dt: apptDt,
+        appt_type: disposition === "Set Appointment" ? apptType : undefined,
       });
       toast.success("Call logged.");
       fetchNext();
@@ -324,6 +341,51 @@ export default function QueuePage() {
                   ))}
                 </div>
               </div>
+
+              {/* Set Appointment inline expansion */}
+              {disposition === "Set Appointment" && (
+                <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 flex flex-col gap-3">
+                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wider">Appointment Details</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-gray-500 mb-1 block">Date *</label>
+                      <input
+                        type="date"
+                        value={apptDate}
+                        onChange={(e) => setApptDate(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-500 mb-1 block">Time</label>
+                      <input
+                        type="time"
+                        value={apptTime}
+                        onChange={(e) => setApptTime(e.target.value)}
+                        className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="text-xs text-gray-500 mb-1 block">Type</label>
+                    <div className="flex gap-2">
+                      {(["Main Shop", "Express"] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => setApptType(t)}
+                          className={`flex-1 py-1.5 rounded-md text-sm font-medium border transition-colors ${
+                            apptType === t
+                              ? "bg-blue-600 text-white border-blue-600"
+                              : "bg-white text-gray-700 border-gray-300 hover:border-blue-400"
+                          }`}
+                        >
+                          {t}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              )}
 
               {/* Notes */}
               <textarea
