@@ -535,6 +535,30 @@ def log_inbound(
     return {"log_id": log_id, "message": "Inbound call logged"}
 
 
+@router.get("/debug-recall/{record_id}")
+def debug_recall(record_id: int, agent: dict = Depends(require_agent)):
+    with get_cursor() as cur:
+        cur.execute("SELECT store_id FROM records WHERE record_id = %s", (record_id,))
+        rec = cur.fetchone()
+        cur.execute("SELECT COUNT(*) AS cnt FROM recall_reference WHERE store_id = %s", (rec["STORE_ID"],))
+        rr_count = cur.fetchone()["CNT"]
+        cur.execute(
+            """SELECT ltc.list_code, rlm.list_specific_data
+               FROM record_list_membership rlm
+               JOIN list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
+               WHERE rlm.record_id = %s AND rlm.is_active = TRUE""",
+            (record_id,)
+        )
+        memberships = [dict(r) for r in cur.fetchall()]
+        active_lists = _get_active_lists(cur, record_id)
+    return {
+        "store_id": rec["STORE_ID"],
+        "recall_reference_count": rr_count,
+        "memberships": memberships,
+        "active_lists": active_lists,
+    }
+
+
 @router.get("/lists")
 def get_available_lists(agent: dict = Depends(require_agent)):
     """Returns active list types for this agent's store, in priority order."""
