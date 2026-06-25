@@ -24,19 +24,19 @@ def agent_dashboard(
         cur.execute(
             """
             SELECT
-                COUNT(*)                                                          AS total_calls,
-                COUNT(CASE WHEN disposition = 'Set Appointment'   THEN 1 END)    AS appts_set,
-                COUNT(CASE WHEN list_type_id IN (
-                    SELECT list_type_id FROM list_type_config
-                    WHERE store_id = %s AND list_code IN ('FMC','RECALL','OSR','6MONTH','7MONTH','DFS','MISSED')
-                ) THEN 1 END)                                                     AS outbound_calls
+                COUNT(*)                                                              AS total_calls,
+                COUNT(CASE WHEN disposition = 'Set Appointment'      THEN 1 END)     AS appts_set,
+                COUNT(CASE WHEN call_direction = 'outbound'          THEN 1 END)     AS outbound_calls,
+                COUNT(CASE WHEN call_direction = 'inbound'           THEN 1 END)     AS inbound_calls,
+                COUNT(CASE WHEN call_direction = 'inbound'
+                            AND disposition   = 'Set Appointment'    THEN 1 END)     AS inbound_appts
             FROM contact_log
             WHERE agent_id  = %s
               AND store_id  = %s
               AND is_auto   = FALSE
               AND logged_at::DATE = CURRENT_DATE
             """,
-            (store_id, agent_id, store_id),
+            (agent_id, store_id),
         )
         today = cur.fetchone()
 
@@ -185,16 +185,30 @@ def agent_dashboard(
         )
         breakdown = cur.fetchall()
 
-        # Monthly goals + pace
+        # Per-agent goals for this month (fall back to store-wide if no per-agent row)
         cur.execute(
             """
             SELECT outbound_goal, appt_set_goal, appt_show_goal
             FROM goals
-            WHERE store_id = %s AND goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+            WHERE store_id  = %s
+              AND goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+              AND agent_id  = %s
             """,
-            (store_id,),
+            (store_id, agent_id),
         )
         goals_row = cur.fetchone()
+        if not goals_row:
+            cur.execute(
+                """
+                SELECT outbound_goal, appt_set_goal, appt_show_goal
+                FROM goals
+                WHERE store_id  = %s
+                  AND goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+                  AND agent_id  IS NULL
+                """,
+                (store_id,),
+            )
+            goals_row = cur.fetchone()
 
         # Show rate this month
         cur.execute(
@@ -234,6 +248,8 @@ def agent_dashboard(
             "total_calls":    today["TOTAL_CALLS"],
             "appts_set":      today["APPTS_SET"],
             "outbound_calls": today["OUTBOUND_CALLS"],
+            "inbound_calls":  today["INBOUND_CALLS"],
+            "inbound_appts":  today["INBOUND_APPTS"],
             "team_avg_calls": team_today["AVG_CALLS"],
             "team_avg_appts": team_today["AVG_APPTS"],
         },
@@ -410,10 +426,13 @@ def manager_dashboard(
             f"""
             SELECT
                 cl.agent_id,
-                a.first_name || ' ' || a.last_name  AS agent_name,
-                COUNT(*)                             AS total_calls,
-                COUNT(CASE WHEN cl.disposition = 'Set Appointment'
-                           THEN 1 END)              AS total_appts
+                a.first_name || ' ' || a.last_name   AS agent_name,
+                COUNT(*)                              AS total_calls,
+                COUNT(CASE WHEN cl.disposition = 'Set Appointment'       THEN 1 END) AS total_appts,
+                COUNT(CASE WHEN cl.call_direction = 'outbound'           THEN 1 END) AS outbound_calls,
+                COUNT(CASE WHEN cl.call_direction = 'inbound'            THEN 1 END) AS inbound_calls,
+                COUNT(CASE WHEN cl.call_direction = 'inbound'
+                            AND cl.disposition   = 'Set Appointment'     THEN 1 END) AS inbound_appts
             FROM contact_log cl
             JOIN agents a ON cl.agent_id = a.agent_id
             WHERE cl.is_auto         = FALSE
@@ -425,6 +444,19 @@ def manager_dashboard(
             params_store,
         )
         rep_totals = cur.fetchall()
+
+        # Per-agent goals this month
+        cur.execute(
+            f"""
+            SELECT agent_id, outbound_goal, appt_set_goal, appt_show_goal
+            FROM goals
+            WHERE goal_month = DATE_TRUNC('month', CURRENT_DATE)::DATE
+              AND agent_id IS NOT NULL
+              {'AND store_id = %s' if store_id else ''}
+            """,
+            params_store,
+        )
+        agent_goals = {r["AGENT_ID"]: dict(r) for r in cur.fetchall()}
 
         # Monthly goals
         cur.execute(
@@ -545,4 +577,5 @@ def manager_dashboard(
         "by_list":           by_list,
         "rep_list_breakdown": rep_list_breakdown,
         "rep_totals":        rep_totals,
+        "agent_goals":       agent_goals,
     }

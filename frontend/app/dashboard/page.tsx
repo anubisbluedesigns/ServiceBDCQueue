@@ -18,7 +18,7 @@ interface Goals {
 interface ShowRate { showed: number; no_show: number; pending?: number; }
 
 interface AgentData {
-  today: { total_calls: number; appts_set: number; outbound_calls: number; team_avg_calls: number; team_avg_appts: number };
+  today: { total_calls: number; appts_set: number; outbound_calls: number; inbound_calls: number; inbound_appts: number; team_avg_calls: number; team_avg_appts: number };
   week:  { agent_calls: number; agent_appts: number; team_calls: number; team_appts: number };
   month: { agent_calls: number; agent_appts: number; team_calls: number; team_appts: number };
   goals: Goals;
@@ -36,8 +36,9 @@ interface ManagerData {
   days_elapsed: number;
   days_in_month: number;
   trend: { MONTH: string; TOTAL_CALLS: number; APPTS_SET: number; APPTS_SHOWED: number }[];
-  rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number> }[];
+  rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; OUTBOUND_CALLS: number; INBOUND_CALLS: number; INBOUND_APPTS: number; skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number> }[];
   by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
+  agent_goals: Record<number, { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null }>;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -115,23 +116,28 @@ function TrendChart({ trend }: { trend: ManagerData["trend"] }) {
 
 // ── Goal setter ────────────────────────────────────────────────────────────
 
-function GoalSetter({ storeId, current, onSaved }: { storeId: number; current: Goals; onSaved: () => void }) {
+function AgentGoalRow({ agentId, agentName, current, onSaved }: {
+  agentId: number; agentName: string;
+  current: { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null } | undefined;
+  onSaved: () => void;
+}) {
   const thisMonth = new Date().toISOString().slice(0, 7) + "-01";
-  const [outbound, setOutbound] = useState(String(current.outbound_goal ?? ""));
-  const [apptSet,  setApptSet]  = useState(String(current.appt_set_goal ?? ""));
-  const [apptShow, setApptShow] = useState(String(current.appt_show_goal ?? ""));
+  const [outbound, setOutbound] = useState(String(current?.OUTBOUND_GOAL ?? ""));
+  const [apptSet,  setApptSet]  = useState(String(current?.APPT_SET_GOAL ?? ""));
+  const [apptShow, setApptShow] = useState(String(current?.APPT_SHOW_GOAL ?? ""));
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
     setSaving(true);
     try {
       await api.post("/appointments/goals", {
-        goal_month:    thisMonth,
-        outbound_goal: outbound ? Number(outbound) : null,
-        appt_set_goal: apptSet  ? Number(apptSet)  : null,
+        goal_month:     thisMonth,
+        agent_id:       agentId,
+        outbound_goal:  outbound ? Number(outbound) : null,
+        appt_set_goal:  apptSet  ? Number(apptSet)  : null,
         appt_show_goal: apptShow ? Number(apptShow) : null,
       });
-      toast.success("Goals saved.");
+      toast.success(`Goals saved for ${agentName}.`);
       onSaved();
     } catch {
       toast.error("Failed to save goals.");
@@ -141,35 +147,54 @@ function GoalSetter({ storeId, current, onSaved }: { storeId: number; current: G
   };
 
   return (
+    <div className="grid grid-cols-4 gap-2 items-center py-2 border-t border-gray-100 first:border-0">
+      <p className="text-sm font-medium text-gray-800">{agentName}</p>
+      {[
+        { val: outbound, set: setOutbound, placeholder: "Calls" },
+        { val: apptSet,  set: setApptSet,  placeholder: "Appts Set" },
+        { val: apptShow, set: setApptShow, placeholder: "Appts Show" },
+      ].map(({ val, set, placeholder }) => (
+        <input
+          key={placeholder}
+          type="number"
+          value={val}
+          onChange={(e) => set(e.target.value)}
+          onBlur={save}
+          disabled={saving}
+          placeholder={placeholder}
+          className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full"
+        />
+      ))}
+    </div>
+  );
+}
+
+function GoalSetter({ storeId, current, agentGoals, repTotals, onSaved }: {
+  storeId: number; current: Goals;
+  agentGoals: ManagerData["agent_goals"];
+  repTotals: ManagerData["rep_totals"];
+  onSaved: () => void;
+}) {
+  return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
         <Target size={13} /> Monthly Goals — {new Date().toLocaleString("en-US", { month: "long", year: "numeric" })}
       </p>
-      <div className="grid grid-cols-3 gap-3">
-        {[
-          { label: "Outbound Calls", val: outbound, set: setOutbound },
-          { label: "Appts Set",      val: apptSet,  set: setApptSet  },
-          { label: "Appts Show",     val: apptShow, set: setApptShow },
-        ].map(({ label, val, set }) => (
-          <div key={label}>
-            <label className="text-xs text-gray-500 block mb-1">{label}</label>
-            <input
-              type="number"
-              value={val}
-              onChange={(e) => set(e.target.value)}
-              className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              placeholder="—"
-            />
-          </div>
-        ))}
+      <div className="grid grid-cols-4 gap-2 mb-1">
+        <p className="text-xs text-gray-400">Agent</p>
+        <p className="text-xs text-gray-400">Outbound Calls</p>
+        <p className="text-xs text-gray-400">Appts Set</p>
+        <p className="text-xs text-gray-400">Appts Show</p>
       </div>
-      <button
-        onClick={save}
-        disabled={saving}
-        className="mt-3 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-40"
-      >
-        {saving ? "Saving…" : "Save Goals"}
-      </button>
+      {repTotals.map((rep) => (
+        <AgentGoalRow
+          key={rep.AGENT_ID}
+          agentId={rep.AGENT_ID}
+          agentName={rep.AGENT_NAME}
+          current={agentGoals[rep.AGENT_ID]}
+          onSaved={onSaved}
+        />
+      ))}
     </div>
   );
 }
@@ -234,9 +259,11 @@ export default function DashboardPage() {
         {/* ── My Stats ── */}
         <div>
           <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">My Stats — Today</p>
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-4 gap-3">
             <StatCard label="Outbound Calls" value={d.today.outbound_calls}
               sub={`Team avg: ${d.today.team_avg_calls ?? 0}`} color="text-blue-600" />
+            <StatCard label="Inbound Calls" value={d.today.inbound_calls ?? 0}
+              sub={`${d.today.inbound_appts ?? 0} inbound appts`} color="text-purple-600" />
             <StatCard label="Appts Set" value={d.today.appts_set}
               sub={`Team avg: ${d.today.team_avg_appts ?? 0}`} color="text-green-600" />
             <StatCard label="Show Rate" value={showRate !== null ? `${showRate}%` : "—"}
@@ -291,6 +318,8 @@ export default function DashboardPage() {
               <GoalSetter
                 storeId={agent.store_id}
                 current={managerData.goals}
+                agentGoals={managerData.agent_goals ?? {}}
+                repTotals={managerData.rep_totals}
                 onSaved={fetchData}
               />
             )}
@@ -321,11 +350,15 @@ export default function DashboardPage() {
                 <div className="grid grid-cols-1 gap-3">
                   {managerData.rep_totals.map((rep) => (
                     <div key={rep.AGENT_ID} className={`bg-white rounded-xl border p-4 ${rep.skewed ? "border-amber-300" : "border-gray-200"}`}>
-                      <div className="flex items-center justify-between mb-2">
+                      <div className="flex items-center justify-between mb-2 flex-wrap gap-2">
                         <p className="font-semibold text-gray-900">{rep.AGENT_NAME}</p>
-                        <div className="flex items-center gap-3">
-                          <span className="text-sm text-blue-600 font-medium">{rep.TOTAL_CALLS} calls</span>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm text-gray-600 font-medium">📤 {rep.OUTBOUND_CALLS ?? 0}</span>
+                          <span className="text-sm text-purple-600 font-medium">📞 {rep.INBOUND_CALLS ?? 0}</span>
                           <span className="text-sm text-green-600 font-medium">{rep.TOTAL_APPTS} appts</span>
+                          {(rep.INBOUND_APPTS ?? 0) > 0 && (
+                            <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">{rep.INBOUND_APPTS} inbound appts</span>
+                          )}
                           {rep.skewed && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Skewed</span>}
                         </div>
                       </div>

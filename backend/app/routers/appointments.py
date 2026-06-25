@@ -13,7 +13,8 @@ class MarkShowRequest(BaseModel):
 
 
 class SetGoalRequest(BaseModel):
-    goal_month: str    # "YYYY-MM-01"
+    goal_month: str            # "YYYY-MM-01"
+    agent_id: Optional[int] = None
     outbound_goal: Optional[int] = None
     appt_set_goal: Optional[int] = None
     appt_show_goal: Optional[int] = None
@@ -165,25 +166,32 @@ def upsert_goal(
     store_id = agent["store_id"]
     agent_id = int(agent["sub"])
 
+    target_agent_id = body.agent_id  # None = store-wide, set = per-agent
+
     with get_cursor() as cur:
         cur.execute(
             """
             MERGE INTO goals AS tgt
-            USING (SELECT %s AS store_id, %s::DATE AS goal_month) AS src
-            ON tgt.store_id = src.store_id AND tgt.goal_month = src.goal_month
+            USING (
+                SELECT %s AS store_id, %s::DATE AS goal_month,
+                       %s AS agent_id
+            ) AS src
+            ON tgt.store_id   = src.store_id
+           AND tgt.goal_month = src.goal_month
+           AND COALESCE(tgt.agent_id, -1) = COALESCE(src.agent_id, -1)
             WHEN MATCHED THEN UPDATE SET
                 outbound_goal  = COALESCE(%s, tgt.outbound_goal),
                 appt_set_goal  = COALESCE(%s, tgt.appt_set_goal),
                 appt_show_goal = COALESCE(%s, tgt.appt_show_goal),
                 updated_at     = CURRENT_TIMESTAMP
             WHEN NOT MATCHED THEN INSERT
-                (store_id, goal_month, outbound_goal, appt_set_goal, appt_show_goal, created_by)
-            VALUES (%s, %s::DATE, %s, %s, %s, %s)
+                (store_id, goal_month, agent_id, outbound_goal, appt_set_goal, appt_show_goal, created_by)
+            VALUES (%s, %s::DATE, %s, %s, %s, %s, %s)
             """,
             (
-                store_id, body.goal_month,
+                store_id, body.goal_month, target_agent_id,
                 body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
-                store_id, body.goal_month,
+                store_id, body.goal_month, target_agent_id,
                 body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
                 agent_id,
             ),

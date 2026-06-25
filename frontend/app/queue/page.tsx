@@ -72,6 +72,7 @@ export default function QueuePage() {
   const [apptDate, setApptDate] = useState("");
   const [apptTime, setApptTime] = useState("");
   const [apptType, setApptType] = useState<"Express" | "Main Shop">("Main Shop");
+  const [callDirection, setCallDirection] = useState<"outbound" | "inbound">("outbound");
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -95,6 +96,7 @@ export default function QueuePage() {
     setApptDate("");
     setApptTime("");
     setApptType("Main Shop");
+    setCallDirection("outbound");
     try {
       const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
       setRecord(res.data);
@@ -136,6 +138,7 @@ export default function QueuePage() {
         notes,
         appointment_dt: apptDt,
         appt_type: disposition === "Set Appointment" ? apptType : undefined,
+        call_direction: callDirection,
       });
       toast.success("Call logged.");
       fetchNext();
@@ -338,6 +341,25 @@ export default function QueuePage() {
                   ))}
                 </div>
               )}
+
+              {/* Inbound / Outbound toggle */}
+              <div className="flex gap-2">
+                {(["outbound", "inbound"] as const).map((dir) => (
+                  <button
+                    key={dir}
+                    onClick={() => setCallDirection(dir)}
+                    className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors capitalize ${
+                      callDirection === dir
+                        ? dir === "inbound"
+                          ? "bg-purple-600 text-white border-purple-600"
+                          : "bg-gray-700 text-white border-gray-700"
+                        : "bg-white text-gray-500 border-gray-300 hover:border-gray-400"
+                    }`}
+                  >
+                    {dir === "inbound" ? "📞 Inbound" : "📤 Outbound"}
+                  </button>
+                ))}
+              </div>
 
               {/* Disposition */}
               <div>

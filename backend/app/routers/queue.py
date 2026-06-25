@@ -51,6 +51,7 @@ class LogCallRequest(BaseModel):
     notes: Optional[str] = None
     appointment_dt: Optional[str] = None   # ISO string, required when disposition = "Set Appointment"
     appt_type: Optional[str] = None        # "Express" or "Main Shop"
+    call_direction: str = "outbound"       # "inbound" or "outbound"
 
 
 class LogCallResponse(BaseModel):
@@ -349,12 +350,13 @@ def log_call(
             """
             INSERT INTO contact_log
                 (record_id, agent_id, store_id, list_type_id,
-                 disposition, is_spanish, notes, is_auto)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE)
+                 disposition, is_spanish, notes, is_auto, call_direction)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE, %s)
             """,
             (
                 body.record_id, agent_id, store_id, body.list_type_id,
                 body.disposition, body.is_spanish, body.notes,
+                body.call_direction,
             ),
         )
 
