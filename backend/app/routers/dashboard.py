@@ -458,6 +458,19 @@ def manager_dashboard(
         )
         agent_goals = {r["AGENT_ID"]: dict(r) for r in cur.fetchall()}
 
+        # All active agents for this store (for goal setter — don't rely on rep_totals)
+        cur.execute(
+            f"""
+            SELECT agent_id, first_name || ' ' || last_name AS agent_name, role
+            FROM agents
+            WHERE is_active = TRUE
+              {'AND store_id = %s' if store_id else ''}
+            ORDER BY role, first_name
+            """,
+            params_store,
+        )
+        all_agents = [dict(r) for r in cur.fetchall()]
+
         # Monthly goals
         cur.execute(
             f"""
@@ -578,4 +591,5 @@ def manager_dashboard(
         "rep_list_breakdown": rep_list_breakdown,
         "rep_totals":        rep_totals,
         "agent_goals":       agent_goals,
+        "all_agents":        all_agents,
     }

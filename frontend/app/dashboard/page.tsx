@@ -39,6 +39,7 @@ interface ManagerData {
   rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; OUTBOUND_CALLS: number; INBOUND_CALLS: number; INBOUND_APPTS: number; skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number> }[];
   by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
   agent_goals: Record<number, { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null }>;
+  all_agents: { AGENT_ID: number; AGENT_NAME: string; ROLE: string }[];
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
@@ -169,12 +170,14 @@ function AgentGoalRow({ agentId, agentName, current, onSaved }: {
   );
 }
 
-function GoalSetter({ storeId, current, agentGoals, repTotals, onSaved }: {
+function GoalSetter({ storeId, current, agentGoals, allAgents, onSaved }: {
   storeId: number; current: Goals;
   agentGoals: ManagerData["agent_goals"];
-  repTotals: ManagerData["rep_totals"];
+  allAgents: ManagerData["all_agents"];
   onSaved: () => void;
 }) {
+  // Only show BDC agents (not managers) in the goal setter
+  const bdcAgents = allAgents.filter((a) => a.ROLE === "agent");
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
@@ -186,15 +189,18 @@ function GoalSetter({ storeId, current, agentGoals, repTotals, onSaved }: {
         <p className="text-xs text-gray-400">Appts Set</p>
         <p className="text-xs text-gray-400">Appts Show</p>
       </div>
-      {repTotals.map((rep) => (
+      {bdcAgents.map((a) => (
         <AgentGoalRow
-          key={rep.AGENT_ID}
-          agentId={rep.AGENT_ID}
-          agentName={rep.AGENT_NAME}
-          current={agentGoals[rep.AGENT_ID]}
+          key={a.AGENT_ID}
+          agentId={a.AGENT_ID}
+          agentName={a.AGENT_NAME}
+          current={agentGoals[a.AGENT_ID]}
           onSaved={onSaved}
         />
       ))}
+      {bdcAgents.length === 0 && (
+        <p className="text-sm text-gray-400 py-2">No active agents found.</p>
+      )}
     </div>
   );
 }
@@ -319,7 +325,7 @@ export default function DashboardPage() {
                 storeId={agent.store_id}
                 current={managerData.goals}
                 agentGoals={managerData.agent_goals ?? {}}
-                repTotals={managerData.rep_totals}
+                allAgents={managerData.all_agents ?? []}
                 onSaved={fetchData}
               />
             )}
