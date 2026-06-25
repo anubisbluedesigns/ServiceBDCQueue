@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
-import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload } from "lucide-react";
+import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload, CalendarCheck } from "lucide-react";
 
 interface ListType {
   LIST_TYPE_ID: number;
@@ -166,6 +166,12 @@ export default function QueuePage() {
               <LayoutDashboard size={15} /> Dashboard
             </button>
           )}
+          <button
+            onClick={() => router.push("/appointments")}
+            className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800"
+          >
+            <CalendarCheck size={15} /> Appointments
+          </button>
           {["lead", "manager", "asst_manager"].includes(agent.role) && (
             <button
               onClick={() => router.push("/upload")}

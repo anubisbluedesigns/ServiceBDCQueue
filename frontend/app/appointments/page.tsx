@@ -1,0 +1,274 @@
+"use client";
+
+import { useEffect, useState, useCallback } from "react";
+import { useRouter } from "next/navigation";
+import { useAuth } from "@/lib/auth-context";
+import api from "@/lib/api";
+import toast from "react-hot-toast";
+import { ArrowLeft, CheckCircle, XCircle, Clock } from "lucide-react";
+
+interface Appointment {
+  APPOINTMENT_ID: number;
+  LOG_ID: number;
+  RECORD_ID: number;
+  APPOINTMENT_DT: string;
+  APPT_TYPE: "Express" | "Main Shop";
+  SHOW_STATUS: "Pending" | "Showed" | "No-Show";
+  NOTES: string | null;
+  CUSTOMER_FIRST: string | null;
+  CUSTOMER_LAST: string | null;
+  PHONE_PRIMARY: string | null;
+  VIN: string;
+  VEHICLE_YEAR: number | null;
+  VEHICLE_MAKE: string | null;
+  VEHICLE_MODEL: string | null;
+  AGENT_NAME: string;
+  MARKED_BY_NAME: string | null;
+  MARKED_AT: string | null;
+  LIST_NAME: string | null;
+}
+
+const STATUS_STYLES = {
+  Pending:   "bg-yellow-100 text-yellow-800",
+  Showed:    "bg-green-100  text-green-800",
+  "No-Show": "bg-red-100    text-red-800",
+};
+
+function toLocalDateInput(dt: string) {
+  return dt.slice(0, 10);
+}
+
+function formatDT(dt: string) {
+  const d = new Date(dt);
+  return d.toLocaleString("en-US", {
+    month: "short", day: "numeric", year: "numeric",
+    hour: "numeric", minute: "2-digit",
+  });
+}
+
+export default function AppointmentsPage() {
+  const { agent, isLoading } = useAuth();
+  const router = useRouter();
+
+  const today = new Date().toISOString().slice(0, 10);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
+  const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+
+  const [dateFrom, setDateFrom] = useState(weekAgo);
+  const [dateTo, setDateTo]     = useState(weekAhead);
+  const [typeFilter, setTypeFilter]     = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [loading, setLoading]   = useState(false);
+  const [marking, setMarking]   = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isLoading && !agent) router.replace("/login");
+  }, [agent, isLoading, router]);
+
+  const fetchAppointments = useCallback(async () => {
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ date_from: dateFrom, date_to: dateTo });
+      if (typeFilter)   params.set("appt_type",   typeFilter);
+      if (statusFilter) params.set("show_status",  statusFilter);
+      const res = await api.get(`/appointments/?${params}`);
+      setAppointments(res.data);
+    } catch {
+      toast.error("Failed to load appointments.");
+    } finally {
+      setLoading(false);
+    }
+  }, [dateFrom, dateTo, typeFilter, statusFilter]);
+
+  useEffect(() => {
+    if (agent) fetchAppointments();
+  }, [agent, fetchAppointments]);
+
+  const markStatus = async (id: number, status: "Showed" | "No-Show" | "Pending") => {
+    setMarking(id);
+    try {
+      await api.patch(`/appointments/${id}`, { show_status: status });
+      setAppointments((prev) =>
+        prev.map((a) => a.APPOINTMENT_ID === id ? { ...a, SHOW_STATUS: status } : a)
+      );
+      toast.success(status === "Pending" ? "Reset to pending." : `Marked ${status}.`);
+    } catch {
+      toast.error("Failed to update appointment.");
+    } finally {
+      setMarking(null);
+    }
+  };
+
+  if (isLoading || !agent) return null;
+
+  const counts = {
+    total:   appointments.length,
+    pending: appointments.filter((a) => a.SHOW_STATUS === "Pending").length,
+    showed:  appointments.filter((a) => a.SHOW_STATUS === "Showed").length,
+    noshow:  appointments.filter((a) => a.SHOW_STATUS === "No-Show").length,
+  };
+  const showRate = (counts.showed + counts.noshow) > 0
+    ? Math.round((counts.showed / (counts.showed + counts.noshow)) * 100)
+    : null;
+
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
+        <button onClick={() => router.back()} className="text-gray-400 hover:text-gray-700">
+          <ArrowLeft size={20} />
+        </button>
+        <span className="font-bold text-gray-900">Appointments</span>
+      </header>
+
+      <div className="max-w-4xl mx-auto px-4 py-6 flex flex-col gap-5">
+
+        {/* Filters */}
+        <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-wrap gap-3 items-end">
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">From</label>
+            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+              className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">To</label>
+            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+              className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" />
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Type</label>
+            <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}
+              className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">All</option>
+              <option value="Main Shop">Main Shop</option>
+              <option value="Express">Express</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs text-gray-500 block mb-1">Status</label>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}
+              className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="">All</option>
+              <option value="Pending">Pending</option>
+              <option value="Showed">Showed</option>
+              <option value="No-Show">No-Show</option>
+            </select>
+          </div>
+        </div>
+
+        {/* Summary stats */}
+        {appointments.length > 0 && (
+          <div className="grid grid-cols-4 gap-3">
+            {[
+              { label: "Total",    value: counts.total,   color: "text-gray-900" },
+              { label: "Pending",  value: counts.pending, color: "text-yellow-600" },
+              { label: "Showed",   value: counts.showed,  color: "text-green-600" },
+              { label: "No-Show",  value: counts.noshow,  color: "text-red-600" },
+            ].map((s) => (
+              <div key={s.label} className="bg-white rounded-xl border border-gray-200 p-4 text-center">
+                <p className={`text-2xl font-bold ${s.color}`}>{s.value}</p>
+                <p className="text-xs text-gray-500 mt-0.5">{s.label}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {showRate !== null && (
+          <div className="bg-white rounded-xl border border-gray-200 p-4 flex items-center justify-between">
+            <span className="text-sm font-medium text-gray-700">Show Rate</span>
+            <span className={`text-2xl font-bold ${showRate >= 70 ? "text-green-600" : showRate >= 50 ? "text-yellow-600" : "text-red-600"}`}>
+              {showRate}%
+            </span>
+          </div>
+        )}
+
+        {/* Appointment list */}
+        {loading ? (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
+            Loading…
+          </div>
+        ) : appointments.length === 0 ? (
+          <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
+            No appointments found for this date range.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-3">
+            {appointments.map((a) => (
+              <div key={a.APPOINTMENT_ID} className="bg-white rounded-xl border border-gray-200 p-4">
+                <div className="flex items-start justify-between gap-3 flex-wrap">
+                  <div className="flex flex-col gap-0.5">
+                    <p className="font-semibold text-gray-900">
+                      {a.CUSTOMER_FIRST} {a.CUSTOMER_LAST}
+                    </p>
+                    {a.PHONE_PRIMARY && (
+                      <a href={`tel:${a.PHONE_PRIMARY}`} className="text-blue-600 text-sm hover:underline">
+                        {a.PHONE_PRIMARY}
+                      </a>
+                    )}
+                    <p className="text-xs text-gray-400">
+                      {a.VEHICLE_YEAR} {a.VEHICLE_MAKE} {a.VEHICLE_MODEL} · {a.VIN}
+                    </p>
+                  </div>
+                  <div className="flex flex-col items-end gap-1">
+                    <p className="text-sm font-medium text-gray-900">{formatDT(a.APPOINTMENT_DT)}</p>
+                    <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
+                      a.APPT_TYPE === "Express" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800"
+                    }`}>
+                      {a.APPT_TYPE}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
+                  <div className="flex items-center gap-2 text-xs text-gray-400">
+                    <span>Set by {a.AGENT_NAME}</span>
+                    {a.LIST_NAME && <span>· {a.LIST_NAME}</span>}
+                    {a.MARKED_BY_NAME && (
+                      <span>· Marked by {a.MARKED_BY_NAME}</span>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_STYLES[a.SHOW_STATUS]}`}>
+                      {a.SHOW_STATUS === "Pending" && <Clock size={10} className="inline mr-1" />}
+                      {a.SHOW_STATUS === "Showed"  && <CheckCircle size={10} className="inline mr-1" />}
+                      {a.SHOW_STATUS === "No-Show" && <XCircle size={10} className="inline mr-1" />}
+                      {a.SHOW_STATUS}
+                    </span>
+
+                    {a.SHOW_STATUS !== "Showed" && (
+                      <button
+                        onClick={() => markStatus(a.APPOINTMENT_ID, "Showed")}
+                        disabled={marking === a.APPOINTMENT_ID}
+                        className="text-xs px-2 py-1 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-40"
+                      >
+                        Showed
+                      </button>
+                    )}
+                    {a.SHOW_STATUS !== "No-Show" && (
+                      <button
+                        onClick={() => markStatus(a.APPOINTMENT_ID, "No-Show")}
+                        disabled={marking === a.APPOINTMENT_ID}
+                        className="text-xs px-2 py-1 bg-red-500 text-white rounded-md hover:bg-red-600 disabled:opacity-40"
+                      >
+                        No-Show
+                      </button>
+                    )}
+                    {a.SHOW_STATUS !== "Pending" && (
+                      <button
+                        onClick={() => markStatus(a.APPOINTMENT_ID, "Pending")}
+                        disabled={marking === a.APPOINTMENT_ID}
+                        className="text-xs px-2 py-1 border border-gray-300 text-gray-600 rounded-md hover:bg-gray-50 disabled:opacity-40"
+                      >
+                        Reset
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
