@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload, CalendarCheck } from "lucide-react";
+import InboundCallModal from "@/components/InboundCallModal";
 
 interface ListType {
   LIST_TYPE_ID: number;
@@ -167,6 +168,7 @@ export default function QueuePage() {
   if (isLoading || !agent) return null;
 
   const activeList = lists.find((l) => l.LIST_TYPE_ID === selectedList);
+  const [showInbound, setShowInbound] = useState(false);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -464,6 +466,17 @@ export default function QueuePage() {
           </div>
         )}
       </div>
+
+      {/* Floating inbound call button */}
+      <button
+        onClick={() => setShowInbound(true)}
+        className="fixed bottom-6 right-6 flex items-center gap-2 bg-purple-600 text-white px-4 py-2.5 rounded-full shadow-lg hover:bg-purple-700 transition-colors text-sm font-medium z-40"
+      >
+        <Phone size={15} />
+        Log Inbound Call
+      </button>
+
+      {showInbound && <InboundCallModal onClose={() => setShowInbound(false)} />}
     </div>
   );
 }

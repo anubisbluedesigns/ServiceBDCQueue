@@ -6,6 +6,7 @@ import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { ArrowLeft, TrendingUp, Phone, Calendar, CheckCircle, Target } from "lucide-react";
+import InboundCallModal from "@/components/InboundCallModal";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -217,6 +218,7 @@ export default function DashboardPage() {
   const [agentData,   setAgentData]   = useState<AgentData | null>(null);
   const [managerData, setManagerData] = useState<ManagerData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [showInbound, setShowInbound] = useState(false);
 
   const fetchData = async () => {
     setLoading(true);
@@ -416,6 +418,16 @@ export default function DashboardPage() {
           </>
         )}
       </div>
+
+      <button
+        onClick={() => setShowInbound(true)}
+        className="fixed bottom-6 right-6 flex items-center gap-2 bg-purple-600 text-white px-4 py-2.5 rounded-full shadow-lg hover:bg-purple-700 transition-colors text-sm font-medium z-40"
+      >
+        <Phone size={15} />
+        Log Inbound Call
+      </button>
+
+      {showInbound && <InboundCallModal onClose={() => setShowInbound(false)} />}
     </div>
   );
 }

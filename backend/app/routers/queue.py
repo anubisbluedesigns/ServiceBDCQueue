@@ -424,6 +424,65 @@ def log_call(
     )
 
 
+class LogInboundRequest(BaseModel):
+    customer_name: Optional[str] = None
+    phone: Optional[str] = None
+    disposition: str
+    notes: Optional[str] = None
+    appointment_dt: Optional[str] = None
+    appt_type: Optional[str] = None
+
+
+@router.post("/log-inbound")
+def log_inbound(
+    body: LogInboundRequest,
+    agent: dict = Depends(require_agent),
+):
+    store_id = agent["store_id"]
+    agent_id = agent["sub"]
+
+    VALID = {
+        "Set Appointment", "Left Message", "No Answer", "Wrong Number",
+        "ON DNC LIST", "Already Scheduled", "Declined",
+        "Not Interested", "Moved", "NO LONGER OWNS", "Skipped",
+        "Spoke to Customer",
+    }
+    if body.disposition not in VALID:
+        raise HTTPException(status_code=400, detail="Invalid disposition")
+
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO contact_log
+                (record_id, agent_id, store_id, list_type_id,
+                 disposition, notes, is_auto, call_direction,
+                 customer_name_override, phone_override)
+            VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s)
+            """,
+            (agent_id, store_id, body.disposition, body.notes,
+             body.customer_name, body.phone),
+        )
+
+        cur.execute(
+            "SELECT MAX(log_id) AS log_id FROM contact_log WHERE agent_id = %s AND record_id IS NULL",
+            (agent_id,),
+        )
+        log_id = cur.fetchone()["LOG_ID"]
+
+        if body.disposition == "Set Appointment" and body.appointment_dt:
+            cur.execute(
+                """
+                INSERT INTO appointments
+                    (log_id, record_id, agent_id, store_id, appointment_dt, appt_type)
+                VALUES (%s, NULL, %s, %s, %s, %s)
+                """,
+                (log_id, agent_id, store_id,
+                 body.appointment_dt, body.appt_type or "Main Shop"),
+            )
+
+    return {"log_id": log_id, "message": "Inbound call logged"}
+
+
 @router.get("/lists")
 def get_available_lists(agent: dict = Depends(require_agent)):
     """Returns active list types for this agent's store, in priority order."""

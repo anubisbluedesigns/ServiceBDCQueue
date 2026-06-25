@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
-import { ArrowLeft, CheckCircle, XCircle, Clock } from "lucide-react";
+import { ArrowLeft, CheckCircle, XCircle, Clock, Phone } from "lucide-react";
+import InboundCallModal from "@/components/InboundCallModal";
 
 interface Appointment {
   APPOINTMENT_ID: number;
@@ -61,6 +62,7 @@ export default function AppointmentsPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [loading, setLoading]   = useState(false);
   const [marking, setMarking]   = useState<number | null>(null);
+  const [showInbound, setShowInbound] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -269,6 +271,16 @@ export default function AppointmentsPage() {
           </div>
         )}
       </div>
+
+      <button
+        onClick={() => setShowInbound(true)}
+        className="fixed bottom-6 right-6 flex items-center gap-2 bg-purple-600 text-white px-4 py-2.5 rounded-full shadow-lg hover:bg-purple-700 transition-colors text-sm font-medium z-40"
+      >
+        <Phone size={15} />
+        Log Inbound Call
+      </button>
+
+      {showInbound && <InboundCallModal onClose={() => setShowInbound(false)} />}
     </div>
   );
 }
