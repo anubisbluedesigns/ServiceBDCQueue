@@ -146,7 +146,26 @@ export default function UploadPage() {
             {[1, 2, 3].map((n) => (
               <button
                 key={n}
-                onClick={() => { setHeaderRow(n); setPreview(null); setMapping({}); setFile(null); }}
+                onClick={async () => {
+                  setHeaderRow(n);
+                  if (!file) return;
+                  setPreview(null);
+                  setMapping({});
+                  setPreviewing(true);
+                  const form = new FormData();
+                  form.append("file", file);
+                  form.append("header_row", String(n));
+                  try {
+                    const res = await api.post("/lists/upload/preview", form);
+                    setPreview(res.data);
+                    setMapping(res.data.auto_mapping || {});
+                    setSelectedListId(res.data.matched_list?.list_type_id ?? null);
+                  } catch {
+                    toast.error("Could not re-read CSV with that header row.");
+                  } finally {
+                    setPreviewing(false);
+                  }
+                }}
                 className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
                   headerRow === n ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"
                 }`}
