@@ -56,6 +56,7 @@ export default function UploadPage() {
   const [previewing, setPreviewing] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [replaceMode, setReplaceMode] = useState(false);
+  const [headerRow, setHeaderRow] = useState(1);
   const [done, setDone] = useState<{ inserted: number; skipped: number } | null>(null);
 
   useEffect(() => {
@@ -81,6 +82,7 @@ export default function UploadPage() {
 
     const form = new FormData();
     form.append("file", f);
+    form.append("header_row", String(headerRow));
     try {
       const res = await api.post("/lists/upload/preview", form);
       setPreview(res.data);
@@ -108,6 +110,7 @@ export default function UploadPage() {
     form.append("list_type_id", String(selectedListId));
     form.append("column_mapping", JSON.stringify(mapping));
     form.append("replace_mode", String(replaceMode));
+    form.append("header_row", String(headerRow));
     try {
       const res = await api.post("/lists/upload/confirm", form);
       setDone({ inserted: res.data.inserted, skipped: res.data.skipped });
@@ -134,6 +137,25 @@ export default function UploadPage() {
       </header>
 
       <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-5">
+
+        {/* Header row selector */}
+        <div className="bg-white rounded-xl border border-gray-200 p-4">
+          <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Header Row</p>
+          <p className="text-xs text-gray-400 mb-3">If the file has a disclaimer or notes row above the column headers, select row 2.</p>
+          <div className="flex gap-2">
+            {[1, 2, 3].map((n) => (
+              <button
+                key={n}
+                onClick={() => { setHeaderRow(n); setPreview(null); setMapping({}); setFile(null); }}
+                className={`px-4 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+                  headerRow === n ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-600 border-gray-300 hover:border-blue-400"
+                }`}
+              >
+                Row {n}
+              </button>
+            ))}
+          </div>
+        </div>
 
         {/* File picker */}
         <div

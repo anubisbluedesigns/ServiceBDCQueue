@@ -313,6 +313,7 @@ async def upload_debug(file: UploadFile = File(...)):
 @router.post("/upload/preview")
 async def upload_preview(
     file: UploadFile = File(...),
+    header_row: int = Form(1),
     agent: dict = Depends(require_lead),
 ):
     """
@@ -320,7 +321,8 @@ async def upload_preview(
     return preview so lead can confirm or adjust column mapping.
     """
     content = await file.read()
-    skip, delim = _find_header_row(content)
+    auto_skip, delim = _find_header_row(content)
+    skip = max(header_row - 1, auto_skip)
     df = pd.read_csv(io.BytesIO(content), skiprows=skip, nrows=5, sep=delim)
     columns  = list(df.columns)
     mapping  = _map_columns(columns)
@@ -360,6 +362,7 @@ async def upload_confirm(
     list_type_id: int       = Form(...),
     column_mapping: str     = Form(...),   # JSON string of {standard_field: csv_column}
     replace_mode: str       = Form("false"),  # "true" deactivates records not in this file
+    header_row: int         = Form(1),
     agent: dict             = Depends(require_lead),
 ):
     """
@@ -372,7 +375,8 @@ async def upload_confirm(
     mapping  = json.loads(column_mapping)
 
     content = await file.read()
-    skip, delim = _find_header_row(content)
+    auto_skip, delim = _find_header_row(content)
+    skip    = max(header_row - 1, auto_skip)
     df      = pd.read_csv(io.BytesIO(content), skiprows=skip, sep=delim)
     df      = df.where(pd.notna(df), None)
     total   = len(df)
