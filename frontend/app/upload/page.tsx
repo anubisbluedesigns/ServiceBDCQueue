@@ -11,6 +11,7 @@ interface ListType {
   LIST_TYPE_ID: number;
   LIST_NAME: string;
   LIST_CODE: string;
+  IS_APPEND_ONLY: boolean;
 }
 
 interface PreviewResult {
@@ -120,6 +121,9 @@ export default function UploadPage() {
 
   if (isLoading || !agent) return null;
 
+  const selectedList = lists.find((l) => l.LIST_TYPE_ID === selectedListId);
+  const isAppendOnly = selectedList?.IS_APPEND_ONLY ?? false;
+
   return (
     <div className="min-h-screen bg-gray-50">
       <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center gap-3">
@@ -158,7 +162,12 @@ export default function UploadPage() {
               )}
               <select
                 value={selectedListId ?? ""}
-                onChange={(e) => setSelectedListId(Number(e.target.value))}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setSelectedListId(id);
+                  const picked = lists.find((l) => l.LIST_TYPE_ID === id);
+                  if (picked?.IS_APPEND_ONLY) setReplaceMode(false);
+                }}
                 className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
               >
                 <option value="">— Select list type —</option>
@@ -222,22 +231,31 @@ export default function UploadPage() {
             </div>
 
             {/* Replace mode toggle */}
-            <div className="bg-white rounded-xl border border-gray-200 p-4">
-              <label className="flex items-start gap-3 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={replaceMode}
-                  onChange={(e) => setReplaceMode(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                />
+            <div className={`bg-white rounded-xl border p-4 ${isAppendOnly ? "border-orange-200 bg-orange-50" : "border-gray-200"}`}>
+              {isAppendOnly ? (
                 <div>
-                  <p className="text-sm font-medium text-gray-900">Replace existing list</p>
-                  <p className="text-xs text-gray-500 mt-0.5">
-                    Deactivates all current records on this list before uploading. Use for monthly refreshes where the new file is the complete current list (e.g. open recalls). Leave unchecked to add to the existing list.
+                  <p className="text-sm font-semibold text-orange-800">Append-only list</p>
+                  <p className="text-xs text-orange-700 mt-1">
+                    This list is cumulative — new records are always added to the existing list. Replace mode is disabled to protect historical data.
                   </p>
                 </div>
-              </label>
-              {replaceMode && (
+              ) : (
+                <label className="flex items-start gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={replaceMode}
+                    onChange={(e) => setReplaceMode(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                  />
+                  <div>
+                    <p className="text-sm font-medium text-gray-900">Replace existing list</p>
+                    <p className="text-xs text-gray-500 mt-0.5">
+                      Deactivates all current records on this list before uploading. Use for monthly refreshes where the new file is the complete current list (e.g. open recalls). Leave unchecked to add to the existing list.
+                    </p>
+                  </div>
+                </label>
+              )}
+              {replaceMode && !isAppendOnly && (
                 <p className="mt-2 text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2">
                   Records not in this file will be removed from the queue. This cannot be undone.
                 </p>

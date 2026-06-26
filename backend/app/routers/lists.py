@@ -39,6 +39,7 @@ def get_lists(agent: dict = Depends(require_agent)):
                 ltc.priority_order,
                 ltc.min_days_between_calls,
                 ltc.is_active,
+                ltc.is_append_only,
                 COUNT(DISTINCT rlm.record_id)   AS total_records,
                 COUNT(DISTINCT CASE
                     WHEN r.is_suppressed = FALSE
@@ -51,7 +52,7 @@ def get_lists(agent: dict = Depends(require_agent)):
             LEFT JOIN records r ON rlm.record_id = r.record_id
             LEFT JOIN list_uploads lu ON ltc.list_type_id = lu.list_type_id
             WHERE ltc.store_id = %s
-            GROUP BY 1, 2, 3, 4, 5, 6
+            GROUP BY 1, 2, 3, 4, 5, 6, 7
             ORDER BY ltc.priority_order
             """,
             (store_id,),
