@@ -295,6 +295,7 @@ def manager_dashboard(
         store_id = agent["store_id"]
 
     store_filter     = "AND cl.store_id = %s" if store_id else ""
+    store_filter_bare = "AND store_id = %s" if store_id else ""
     store_filter_r   = "AND r.store_id  = %s" if store_id else ""
     store_filter_ltc = "AND ltc.store_id = %s" if store_id else ""
     params_store     = (store_id,) if store_id else ()
@@ -311,7 +312,7 @@ def manager_dashboard(
             FROM contact_log
             WHERE is_auto          = FALSE
               AND logged_at::DATE  = CURRENT_DATE
-              {store_filter}
+              {store_filter_bare}
             """,
             params_store,
         )
@@ -328,7 +329,7 @@ def manager_dashboard(
                 FROM contact_log
                 WHERE is_auto = FALSE
                   AND logged_at >= DATEADD('day', -30, CURRENT_DATE)
-                  {store_filter}
+                  {store_filter_bare}
             )
             SELECT ROUND(AVG(DATEDIFF('hour', prev, logged_at)), 1) AS avg_hrs
             FROM   attempts
