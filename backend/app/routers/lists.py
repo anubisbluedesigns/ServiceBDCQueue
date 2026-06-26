@@ -231,11 +231,13 @@ STANDARD_FIELD_MAP = {
 }
 
 
-def _detect_delimiter(content: bytes) -> str:
-    """Sniff delimiter from first non-empty line."""
+def _detect_delimiter(content: bytes, skip_rows: int = 0) -> str:
+    """Sniff delimiter from the first non-empty line at or after skip_rows."""
     import csv
     text = content.decode("utf-8", errors="replace")
-    for line in text.splitlines():
+    for i, line in enumerate(text.splitlines()):
+        if i < skip_rows:
+            continue
         if line.strip():
             try:
                 dialect = csv.Sniffer().sniff(line, delimiters=",\t|;")
@@ -321,8 +323,9 @@ async def upload_preview(
     return preview so lead can confirm or adjust column mapping.
     """
     content = await file.read()
-    auto_skip, delim = _find_header_row(content)
+    auto_skip, _ = _find_header_row(content)
     skip = max(header_row - 1, auto_skip)
+    delim = _detect_delimiter(content, skip_rows=skip)
     df = pd.read_csv(io.BytesIO(content), skiprows=skip, nrows=5, sep=delim)
     columns  = list(df.columns)
     mapping  = _map_columns(columns)
@@ -375,8 +378,9 @@ async def upload_confirm(
     mapping  = json.loads(column_mapping)
 
     content = await file.read()
-    auto_skip, delim = _find_header_row(content)
+    auto_skip, _ = _find_header_row(content)
     skip    = max(header_row - 1, auto_skip)
+    delim   = _detect_delimiter(content, skip_rows=skip)
     df      = pd.read_csv(io.BytesIO(content), skiprows=skip, sep=delim)
     df      = df.where(pd.notna(df), None)
     total   = len(df)
