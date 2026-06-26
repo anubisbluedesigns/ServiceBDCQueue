@@ -41,7 +41,6 @@ const FIELD_LABELS: Record<string, string> = {
   vehicle_make: "Vehicle Make",
   vehicle_model: "Vehicle Model",
   vehicle_mileage: "Mileage",
-  customer_type: "Customer Type (OSR category)",
 };
 
 export default function UploadPage() {
