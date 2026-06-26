@@ -9,6 +9,8 @@ interface Agent {
   email: string;
   role: string;
   store_id: number;
+  store_name?: string;
+  store_code?: string;
   first_name: string;
   last_name: string;
 }
@@ -18,6 +20,7 @@ interface AuthContextType {
   token: string | null;
   login: (googleIdToken: string) => Promise<void>;
   logout: () => void;
+  switchStore: (storeId: number) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -61,8 +64,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAgent(null);
   };
 
+  const switchStore = async (storeId: number) => {
+    const res = await api.post("/auth/switch-store", { store_id: storeId });
+    const newToken = res.data.access_token;
+    localStorage.setItem("bdc_token", newToken);
+    setToken(newToken);
+    setAgent(jwtDecode<Agent>(newToken));
+  };
+
   return (
-    <AuthContext.Provider value={{ agent, token, login, logout, isLoading }}>
+    <AuthContext.Provider value={{ agent, token, login, logout, switchStore, isLoading }}>
       {children}
     </AuthContext.Provider>
   );

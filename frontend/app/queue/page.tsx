@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload, CalendarCheck } from "lucide-react";
 import InboundCallModal from "@/components/InboundCallModal";
+import StoreSwitcher from "@/components/StoreSwitcher";
 
 interface ListType {
   LIST_TYPE_ID: number;
@@ -187,6 +188,7 @@ export default function QueuePage() {
       <header className="bg-white border-b border-gray-200 px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <span className="font-bold text-gray-900">Service BDC</span>
+          <StoreSwitcher />
           {agent.role !== "agent" && (
             <button
               onClick={() => router.push("/dashboard")}

@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { ArrowLeft, TrendingUp, Phone, Calendar, CheckCircle, Target } from "lucide-react";
 import InboundCallModal from "@/components/InboundCallModal";
+import StoreSwitcher from "@/components/StoreSwitcher";
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -260,6 +261,7 @@ export default function DashboardPage() {
           <ArrowLeft size={20} />
         </button>
         <span className="font-bold text-gray-900">Dashboard</span>
+        <StoreSwitcher />
       </header>
 
       <div className="max-w-4xl mx-auto px-4 py-6 flex flex-col gap-6">

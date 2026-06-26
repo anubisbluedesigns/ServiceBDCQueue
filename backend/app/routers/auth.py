@@ -2,8 +2,9 @@ from fastapi import APIRouter, HTTPException, status, Depends
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel
 from google_auth_oauthlib.flow import Flow
-from ..core.auth import verify_google_token, get_agent_by_email, create_jwt, get_current_agent
+from ..core.auth import verify_google_token, get_agent_by_email, create_jwt, get_current_agent, require_manager
 from ..core.config import get_settings
+from ..core.db import get_cursor
 
 settings = get_settings()
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -104,3 +105,49 @@ def get_me(agent: dict = Depends(get_current_agent)):
     Frontend calls this on load to verify session is still valid.
     """
     return agent
+
+
+@router.get("/stores")
+def get_stores(agent: dict = Depends(get_current_agent)):
+    """Returns all active stores — used by managers for the store switcher."""
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT store_id, store_name, store_code FROM stores WHERE is_active = TRUE ORDER BY store_id"
+        )
+        return [dict(r) for r in cur.fetchall()]
+
+
+class SwitchStoreRequest(BaseModel):
+    store_id: int
+
+
+@router.post("/switch-store", response_model=LoginResponse)
+def switch_store(body: SwitchStoreRequest, agent: dict = Depends(require_manager)):
+    """Issues a new JWT scoped to a different store. Managers only."""
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT store_id, store_name, store_code FROM stores WHERE store_id = %s AND is_active = TRUE",
+            (body.store_id,),
+        )
+        store = cur.fetchone()
+        if not store:
+            raise HTTPException(status_code=404, detail="Store not found")
+
+    token = create_jwt(
+        agent_id=int(agent["sub"]),
+        email=agent["email"],
+        role=agent["role"],
+        store_id=body.store_id,
+    )
+
+    return LoginResponse(
+        access_token=token,
+        agent_id=int(agent["sub"]),
+        name=agent.get("name", ""),
+        email=agent["email"],
+        role=agent["role"],
+        store_id=body.store_id,
+        store_name=store["STORE_NAME"],
+        store_code=store["STORE_CODE"],
+        is_spanish=agent.get("is_spanish", False),
+    )
