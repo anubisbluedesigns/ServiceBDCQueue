@@ -52,6 +52,7 @@ class LogCallRequest(BaseModel):
     appointment_dt: Optional[str] = None   # ISO string, required when disposition = "Set Appointment"
     appt_type: Optional[str] = None        # "Express" or "Main Shop"
     call_direction: str = "outbound"       # "inbound" or "outbound"
+    follow_up_date: Optional[str] = None   # YYYY-MM-DD, used with "Not Needed Yet" / "Not Due"
 
 
 class LogCallResponse(BaseModel):
@@ -185,9 +186,14 @@ def _has_recent_sales_activity(cursor, vin: str, store_id: int) -> bool:
 
 
 def _suppress_record(cursor, record_id: int, store_id: int,
-                     reason: str, source: str, days: int = None):
+                     reason: str, source: str, days: int = None, until_date: str = None):
     """Write an auto-suppression row and update the record flag."""
-    suppressed_until = f"DATEADD('day', {days}, CURRENT_DATE)" if days else "NULL"
+    if until_date:
+        suppressed_until = f"'{until_date}'::DATE"
+    elif days:
+        suppressed_until = f"DATEADD('day', {days}, CURRENT_DATE)"
+    else:
+        suppressed_until = "NULL"
     cursor.execute(
         f"""
         INSERT INTO auto_suppressions
@@ -438,6 +444,11 @@ def log_call(
             _suppress_record(cur, body.record_id, store_id, reason, "agent_disposition")
             suppressed = True
 
+        elif body.disposition in ("Not Needed Yet", "Not Due") and body.follow_up_date:
+            _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition",
+                             until_date=body.follow_up_date)
+            suppressed = True
+
         elif body.disposition == "Skipped":
             # Suppress for 1 day so record returns tomorrow
             _suppress_record(cur, body.record_id, store_id, "call_interval", "queue_rule", days=1)
@@ -494,10 +505,13 @@ def log_inbound(
     agent_id = agent["sub"]
 
     VALID = {
-        "Set Appointment", "Left Message", "No Answer", "Wrong Number",
-        "ON DNC LIST", "Already Scheduled", "Declined",
-        "Not Interested", "Moved", "NO LONGER OWNS", "Skipped",
-        "Spoke to Customer",
+        "Set Appointment", "Completed", "Appt Exists / Already Done",
+        "Left Message", "No Answer", "No Mailbox", "Disconnected/Bad #",
+        "Guest Hung Up", "Follow Up Promised", "Not Needed Yet", "Not Due",
+        "Declined Appointment", "Elsewhere/Self",
+        "ON DNC LIST", "Moved", "NO LONGER OWNS", "Spoke to Customer",
+        # Legacy values kept for backward compatibility
+        "Wrong Number", "Already Scheduled", "Declined", "Not Interested",
     }
     if body.disposition not in VALID:
         raise HTTPException(status_code=400, detail="Invalid disposition")
@@ -534,29 +548,6 @@ def log_inbound(
 
     return {"log_id": log_id, "message": "Inbound call logged"}
 
-
-@router.get("/debug-recall/{record_id}")
-def debug_recall(record_id: int, agent: dict = Depends(require_agent)):
-    with get_cursor() as cur:
-        cur.execute("SELECT store_id FROM records WHERE record_id = %s", (record_id,))
-        rec = cur.fetchone()
-        cur.execute("SELECT COUNT(*) AS cnt FROM recall_reference WHERE store_id = %s", (rec["STORE_ID"],))
-        rr_count = cur.fetchone()["CNT"]
-        cur.execute(
-            """SELECT ltc.list_code, rlm.list_specific_data
-               FROM record_list_membership rlm
-               JOIN list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
-               WHERE rlm.record_id = %s AND rlm.is_active = TRUE""",
-            (record_id,)
-        )
-        memberships = [dict(r) for r in cur.fetchall()]
-        active_lists = _get_active_lists(cur, record_id)
-    return {
-        "store_id": rec["STORE_ID"],
-        "recall_reference_count": rr_count,
-        "memberships": memberships,
-        "active_lists": active_lists,
-    }
 
 
 @router.get("/lists")

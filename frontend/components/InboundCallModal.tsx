@@ -7,16 +7,17 @@ import toast from "react-hot-toast";
 
 const DISPOSITIONS = [
   "Set Appointment",
+  "Completed",
+  "Appt Exists / Already Done",
+  "Spoke to Customer",
   "Left Message",
   "No Answer",
-  "Wrong Number",
+  "No Mailbox",
+  "Disconnected/Bad #",
+  "Guest Hung Up",
   "ON DNC LIST",
-  "Already Scheduled",
-  "Declined",
-  "Not Interested",
   "Moved",
   "NO LONGER OWNS",
-  "Spoke to Customer",
 ];
 
 interface Props {

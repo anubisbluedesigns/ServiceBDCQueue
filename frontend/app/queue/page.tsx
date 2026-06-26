@@ -45,17 +45,21 @@ interface QueueRecord {
 
 const DISPOSITIONS = [
   "Set Appointment",
-  "Voicemail",
-  "No VM",
-  "Follow Up Promised",
+  "Completed",
   "Appt Exists / Already Done",
-  "guest hung up",
+  "Left Message",
+  "No Answer",
+  "No Mailbox",
+  "Disconnected/Bad #",
+  "Guest Hung Up",
+  "Follow Up Promised",
+  "Not Needed Yet",
+  "Not Due",
+  "Declined Appointment",
+  "Elsewhere/Self",
   "ON DNC LIST",
   "Moved",
   "NO LONGER OWNS",
-  "not needed yet",
-  "wrong number",
-  "Spanish",
 ];
 
 export default function QueuePage() {
@@ -74,6 +78,7 @@ export default function QueuePage() {
   const [apptTime, setApptTime] = useState("");
   const [apptType, setApptType] = useState<"Express" | "Main Shop">("Main Shop");
   const [callDirection, setCallDirection] = useState<"outbound" | "inbound">("outbound");
+  const [followUpDate, setFollowUpDate] = useState("");
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -98,6 +103,7 @@ export default function QueuePage() {
     setApptTime("");
     setApptType("Main Shop");
     setCallDirection("outbound");
+    setFollowUpDate("");
     try {
       const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
       setRecord(res.data);
@@ -125,6 +131,10 @@ export default function QueuePage() {
       toast.error("Enter an appointment date.");
       return;
     }
+    if ((disposition === "Not Needed Yet" || disposition === "Not Due") && !followUpDate) {
+      toast.error("Select a follow-up date.");
+      return;
+    }
     setSubmitting(true);
 
     const apptDt = disposition === "Set Appointment" && apptDate
@@ -140,6 +150,7 @@ export default function QueuePage() {
         appointment_dt: apptDt,
         appt_type: disposition === "Set Appointment" ? apptType : undefined,
         call_direction: callDirection,
+        follow_up_date: (disposition === "Not Needed Yet" || disposition === "Not Due") ? followUpDate : undefined,
       });
       toast.success("Call logged.");
       fetchNext();
@@ -440,6 +451,20 @@ export default function QueuePage() {
                       ))}
                     </div>
                   </div>
+                </div>
+              )}
+
+              {/* Follow-up date for Not Needed Yet / Not Due */}
+              {(disposition === "Not Needed Yet" || disposition === "Not Due") && (
+                <div className="bg-orange-50 border border-orange-200 rounded-lg p-3 flex flex-col gap-2">
+                  <p className="text-xs font-semibold text-orange-700 uppercase tracking-wider">When should we follow up?</p>
+                  <input
+                    type="date"
+                    value={followUpDate}
+                    onChange={(e) => setFollowUpDate(e.target.value)}
+                    min={new Date().toISOString().split("T")[0]}
+                    className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  />
                 </div>
               )}
 
