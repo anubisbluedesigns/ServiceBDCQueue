@@ -344,10 +344,10 @@ def manager_dashboard(
             f"""
             SELECT
                 COUNT(*)                                                  AS total_dnc,
-                COUNT(CASE WHEN reason ILIKE '%moved%'       THEN 1 END) AS moved,
-                COUNT(CASE WHEN reason ILIKE '%longer%'      THEN 1 END) AS no_longer_owns,
-                COUNT(CASE WHEN reason NOT ILIKE '%moved%'
-                            AND reason NOT ILIKE '%longer%'  THEN 1 END) AS other_dnc
+                COUNT(CASE WHEN reason ILIKE '%%moved%%'       THEN 1 END) AS moved,
+                COUNT(CASE WHEN reason ILIKE '%%longer%%'      THEN 1 END) AS no_longer_owns,
+                COUNT(CASE WHEN reason NOT ILIKE '%%moved%%'
+                            AND reason NOT ILIKE '%%longer%%'  THEN 1 END) AS other_dnc
             FROM dnc
             WHERE is_active     = TRUE
               AND added_at::DATE = CURRENT_DATE
