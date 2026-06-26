@@ -480,6 +480,9 @@ async def upload_confirm(
                 str(c): _safe(v) for c, v in row.items()
                 if c not in mapped_cols and c not in recall_csv_cols
             }
+            # Carry list-specific mapped fields into extra for display on queue card
+            if mapping.get("customer_type"):
+                extra["customer_type"] = gv("customer_type")
             # Store campaign codes on the membership so we can filter per-customer
             if is_recall_list and vin in vin_campaigns:
                 extra["_recall_campaigns"] = vin_campaigns[vin]
