@@ -179,7 +179,7 @@ function GoalSetter({ storeId, current, agentGoals, allAgents, onSaved }: {
   onSaved: () => void;
 }) {
   // Only show BDC agents (not managers) in the goal setter
-  const bdcAgents = allAgents.filter((a) => a.ROLE === "agent");
+  const bdcAgents = allAgents.filter((a) => ["agent", "lead"].includes(a.ROLE));
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
