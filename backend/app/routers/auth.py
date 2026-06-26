@@ -112,7 +112,7 @@ def get_stores(agent: dict = Depends(get_current_agent)):
     """Returns all active stores — used by managers for the store switcher."""
     with get_cursor() as cur:
         cur.execute(
-            "SELECT store_id, store_name, store_code FROM stores WHERE is_active = TRUE ORDER BY store_id"
+            "SELECT store_id, store_name, store_code FROM stores ORDER BY store_id"
         )
         return [dict(r) for r in cur.fetchall()]
 
@@ -126,7 +126,7 @@ def switch_store(body: SwitchStoreRequest, agent: dict = Depends(require_manager
     """Issues a new JWT scoped to a different store. Managers only."""
     with get_cursor() as cur:
         cur.execute(
-            "SELECT store_id, store_name, store_code FROM stores WHERE store_id = %s AND is_active = TRUE",
+            "SELECT store_id, store_name, store_code FROM stores WHERE store_id = %s",
             (body.store_id,),
         )
         store = cur.fetchone()
