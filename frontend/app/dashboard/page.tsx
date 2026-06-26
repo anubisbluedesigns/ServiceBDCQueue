@@ -224,17 +224,20 @@ export default function DashboardPage() {
   const fetchData = async () => {
     setLoading(true);
     try {
-      const [agRes, mgRes] = await Promise.all([
-        api.get("/dashboard/agent"),
-        isManager ? api.get("/dashboard/manager") : Promise.resolve(null),
-      ]);
+      const agRes = await api.get("/dashboard/agent");
       setAgentData(agRes.data);
-      if (mgRes) setManagerData(mgRes.data);
     } catch {
-      toast.error("Failed to load dashboard.");
-    } finally {
-      setLoading(false);
+      toast.error("Failed to load agent stats.");
     }
+    if (isManager) {
+      try {
+        const mgRes = await api.get("/dashboard/manager");
+        setManagerData(mgRes.data);
+      } catch {
+        toast.error("Failed to load manager stats.");
+      }
+    }
+    setLoading(false);
   };
 
   useEffect(() => {
@@ -245,7 +248,7 @@ export default function DashboardPage() {
     if (agent) fetchData();
   }, [agent]);
 
-  if (isLoading || !agent || loading) return (
+  if (isLoading || !agent || loading || !agentData) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center text-gray-400">Loading…</div>
   );
 
