@@ -80,6 +80,7 @@ export default function QueuePage() {
   const [apptType, setApptType] = useState<"Express" | "Main Shop">("Main Shop");
   const [callDirection, setCallDirection] = useState<"outbound" | "inbound">("outbound");
   const [followUpDate, setFollowUpDate] = useState("");
+  const [showInbound, setShowInbound] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -180,7 +181,6 @@ export default function QueuePage() {
   if (isLoading || !agent) return null;
 
   const activeList = lists.find((l) => l.LIST_TYPE_ID === selectedList);
-  const [showInbound, setShowInbound] = useState(false);
 
   return (
     <div className="min-h-screen bg-gray-50">
