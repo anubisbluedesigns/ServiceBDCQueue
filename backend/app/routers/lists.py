@@ -606,18 +606,20 @@ async def upload_confirm(
             cur.execute("""
                 MERGE INTO record_list_membership AS tgt
                 USING (
-                    SELECT r.record_id, %(list_type_id)s AS list_type_id, %(upload_id)s AS upload_id
+                    SELECT r.record_id, %(list_type_id)s AS list_type_id, %(upload_id)s AS upload_id,
+                           PARSE_JSON(t.extra_json) AS list_specific_data
                     FROM records r
                     JOIN tmp_upload t ON r.vin = t.vin AND r.store_id = t.store_id
                 ) AS src
                 ON tgt.record_id = src.record_id AND tgt.list_type_id = src.list_type_id
                 WHEN MATCHED THEN UPDATE SET
-                    upload_id = src.upload_id,
-                    is_active = TRUE,
-                    added_at  = CURRENT_TIMESTAMP
+                    upload_id          = src.upload_id,
+                    is_active          = TRUE,
+                    added_at           = CURRENT_TIMESTAMP,
+                    list_specific_data = src.list_specific_data
                 WHEN NOT MATCHED THEN INSERT
-                    (record_id, upload_id, list_type_id, is_active)
-                VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE)
+                    (record_id, upload_id, list_type_id, is_active, list_specific_data)
+                VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE, src.list_specific_data)
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
             cur.execute("TRUNCATE TABLE tmp_upload")
