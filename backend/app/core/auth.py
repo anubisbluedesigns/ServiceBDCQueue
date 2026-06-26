@@ -94,5 +94,5 @@ def require_role(*roles: str):
 # Role shorthand dependencies
 require_agent       = require_role("agent", "lead", "asst_manager", "manager")
 require_lead        = require_role("lead", "asst_manager", "manager")
-require_manager     = require_role("asst_manager", "manager")
+require_manager     = require_role("lead", "asst_manager", "manager")
 require_full_manager = require_role("manager")

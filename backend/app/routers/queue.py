@@ -402,24 +402,43 @@ def log_call(
         if not record or record["STORE_ID"] != store_id:
             raise HTTPException(status_code=404, detail="Record not found")
 
-        # Insert contact log entry
+        # Find all active lists this record is on
         cur.execute(
             """
-            INSERT INTO contact_log
-                (record_id, agent_id, store_id, list_type_id,
-                 disposition, is_spanish, notes, is_auto, call_direction)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE, %s)
+            SELECT list_type_id FROM record_list_membership
+            WHERE record_id = %s AND is_active = TRUE
             """,
-            (
-                body.record_id, agent_id, store_id, body.list_type_id,
-                body.disposition, body.is_spanish, body.notes,
-                body.call_direction,
-            ),
+            (body.record_id,),
         )
+        all_list_type_ids = [r["LIST_TYPE_ID"] for r in cur.fetchall()]
+        # Always include the list being worked, even if membership is stale
+        if body.list_type_id not in all_list_type_ids:
+            all_list_type_ids.append(body.list_type_id)
 
-        # Get the new log_id
-        cur.execute("SELECT MAX(log_id) AS log_id FROM contact_log WHERE record_id = %s AND agent_id = %s",
-                    (body.record_id, agent_id))
+        # Insert contact log entry for every active list simultaneously
+        for ltid in all_list_type_ids:
+            cur.execute(
+                """
+                INSERT INTO contact_log
+                    (record_id, agent_id, store_id, list_type_id,
+                     disposition, is_spanish, notes, is_auto, call_direction)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE, %s)
+                """,
+                (
+                    body.record_id, agent_id, store_id, ltid,
+                    body.disposition, body.is_spanish, body.notes,
+                    body.call_direction,
+                ),
+            )
+
+        # Get the log_id for the primary list (used for appointment linking)
+        cur.execute(
+            """
+            SELECT MAX(log_id) AS log_id FROM contact_log
+            WHERE record_id = %s AND agent_id = %s AND list_type_id = %s
+            """,
+            (body.record_id, agent_id, body.list_type_id),
+        )
         log_id = cur.fetchone()["LOG_ID"]
 
         # Create appointment record if disposition is Set Appointment
