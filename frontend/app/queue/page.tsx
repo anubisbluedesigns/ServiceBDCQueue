@@ -80,6 +80,7 @@ export default function QueuePage() {
   const [apptType, setApptType] = useState<"Express" | "Main Shop">("Main Shop");
   const [callDirection, setCallDirection] = useState<"outbound" | "inbound">("outbound");
   const [followUpDate, setFollowUpDate] = useState("");
+  const [isSpanish, setIsSpanish] = useState(false);
   const [showInbound, setShowInbound] = useState(false);
 
   useEffect(() => {
@@ -106,6 +107,7 @@ export default function QueuePage() {
     setApptType("Main Shop");
     setCallDirection("outbound");
     setFollowUpDate("");
+    setIsSpanish(false);
     try {
       const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
       setRecord(res.data);
@@ -149,6 +151,7 @@ export default function QueuePage() {
         list_type_id: selectedList,
         disposition,
         notes,
+        is_spanish: isSpanish,
         appointment_dt: apptDt,
         appt_type: disposition === "Set Appointment" ? apptType : undefined,
         call_direction: callDirection,
@@ -270,9 +273,22 @@ export default function QueuePage() {
               )}
               {record.active_lists?.map((l: any) => {
                 const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
+                const osrCategory = l.list_code === "OSR" && l.list_specific_data?.customer_type;
+                const osrColor = osrCategory === "Overdue"
+                  ? "bg-red-100 text-red-800"
+                  : osrCategory === "At Risk"
+                  ? "bg-orange-100 text-orange-800"
+                  : osrCategory === "Service Due"
+                  ? "bg-yellow-100 text-yellow-800"
+                  : null;
                 return (
                   <span key={label} className="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5 rounded-full">
                     {label}
+                    {osrColor && osrCategory && (
+                      <span className={`ml-1 px-1.5 py-0.5 rounded-full text-xs font-semibold ${osrColor}`}>
+                        {osrCategory}
+                      </span>
+                    )}
                   </span>
                 );
               })}
@@ -370,8 +386,8 @@ export default function QueuePage() {
                 </div>
               )}
 
-              {/* Inbound / Outbound toggle */}
-              <div className="flex gap-2">
+              {/* Inbound / Outbound / Spanish toggle */}
+              <div className="flex gap-2 flex-wrap">
                 {(["outbound", "inbound"] as const).map((dir) => (
                   <button
                     key={dir}
@@ -387,6 +403,16 @@ export default function QueuePage() {
                     {dir === "inbound" ? "📞 Inbound" : "📤 Outbound"}
                   </button>
                 ))}
+                <button
+                  onClick={() => setIsSpanish((v) => !v)}
+                  className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-colors ${
+                    isSpanish
+                      ? "bg-green-600 text-white border-green-600"
+                      : "bg-white text-gray-500 border-gray-300 hover:border-gray-400"
+                  }`}
+                >
+                  🇲🇽 Spanish
+                </button>
               </div>
 
               {/* Disposition */}
