@@ -204,9 +204,15 @@ export default function AppointmentsPage() {
                       {a.CUSTOMER_FIRST} {a.CUSTOMER_LAST}
                     </p>
                     {a.PHONE_PRIMARY && (
-                      <a href={`tel:${a.PHONE_PRIMARY}`} className="text-blue-600 text-sm hover:underline">
-                        {a.PHONE_PRIMARY}
-                      </a>
+                      <div className="flex items-center gap-2">
+                        <a href={`tel:${a.PHONE_PRIMARY}`} className="text-blue-600 text-sm hover:underline">
+                          {a.PHONE_PRIMARY}
+                        </a>
+                        <button
+                          onClick={() => { navigator.clipboard.writeText(a.PHONE_PRIMARY); toast.success("Copied!"); }}
+                          className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded px-1.5 py-0.5 hover:border-gray-400 transition-colors"
+                        >copy</button>
+                      </div>
                     )}
                     <p className="text-xs text-gray-400">
                       {a.VEHICLE_YEAR} {a.VEHICLE_MAKE} {a.VEHICLE_MODEL} · {a.VIN}
