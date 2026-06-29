@@ -30,36 +30,66 @@ def _load_private_key() -> bytes:
     )
 
 
+def _new_connection() -> SnowflakeConnection:
+    return snowflake.connector.connect(
+        account=settings.snowflake_account,
+        user=settings.snowflake_user,
+        private_key=_load_private_key(),
+        database=settings.snowflake_database,
+        schema=settings.snowflake_schema,
+        warehouse=settings.snowflake_warehouse,
+        role=settings.snowflake_role,
+        session_parameters={"QUERY_TAG": "service_bdc_api"},
+    )
+
+
 def get_connection() -> SnowflakeConnection:
     """Get a Snowflake connection, reusing thread-local connection if alive."""
     conn = getattr(_local, "conn", None)
     if conn is None or conn.is_closed():
-        _local.conn = snowflake.connector.connect(
-            account=settings.snowflake_account,
-            user=settings.snowflake_user,
-            private_key=_load_private_key(),
-            database=settings.snowflake_database,
-            schema=settings.snowflake_schema,
-            warehouse=settings.snowflake_warehouse,
-            role=settings.snowflake_role,
-            session_parameters={"QUERY_TAG": "service_bdc_api"},
-        )
+        _local.conn = _new_connection()
+    return _local.conn
+
+
+def _reset_connection() -> SnowflakeConnection:
+    """Close stale connection and return a fresh one."""
+    conn = getattr(_local, "conn", None)
+    if conn:
+        try:
+            conn.close()
+        except Exception:
+            pass
+    _local.conn = _new_connection()
     return _local.conn
 
 
 @contextmanager
 def get_cursor() -> Generator:
-    """Context manager that yields a cursor and handles cleanup."""
+    """Context manager that yields a cursor, auto-reconnecting on expired sessions."""
+    from snowflake.connector.network import ReauthenticationRequest
+
+    # Validate connection before use — catches expired tokens after long idle periods
     conn = get_connection()
+    try:
+        conn.cursor().execute("SELECT 1")
+    except (ReauthenticationRequest, Exception):
+        conn = _reset_connection()
+
     cursor = conn.cursor(snowflake.connector.DictCursor)
     try:
         yield cursor
         conn.commit()
     except Exception:
-        conn.rollback()
+        try:
+            conn.rollback()
+        except (ReauthenticationRequest, Exception):
+            _reset_connection()
         raise
     finally:
-        cursor.close()
+        try:
+            cursor.close()
+        except Exception:
+            pass
 
 
 def close_connection() -> None:
