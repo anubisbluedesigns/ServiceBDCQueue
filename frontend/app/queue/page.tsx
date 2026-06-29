@@ -271,7 +271,10 @@ export default function QueuePage() {
                   Recent Purchase
                 </span>
               )}
-              {record.active_lists?.map((l: any) => {
+              {record.active_lists?.filter((l: any, i: number, arr: any[]) => {
+                const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
+                return arr.findIndex((x: any) => (typeof x === "string" ? x : x.list_name ?? x.list_code ?? String(x)) === label) === i;
+              }).map((l: any) => {
                 const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
                 const osrCategory = l.list_code === "OSR" && l.list_specific_data?.customer_type;
                 const osrColor = osrCategory === "Overdue"
