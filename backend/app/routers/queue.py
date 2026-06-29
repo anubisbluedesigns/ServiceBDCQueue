@@ -69,9 +69,9 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
 
     cursor.execute(
         """
-        SELECT DISTINCT ltc.list_type_id, ltc.list_code, ltc.list_name,
+        SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
                ltc.store_id,
-               ANY_VALUE(rlm.list_specific_data) AS list_specific_data
+               MAX(rlm.list_specific_data::VARCHAR) AS list_specific_data
         FROM   record_list_membership rlm
         JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
         WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
@@ -657,8 +657,9 @@ def get_available_lists(agent: dict = Depends(require_agent)):
     with get_cursor() as cur:
         cur.execute(
             """
-            SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
-                   ltc.priority_order, ltc.min_days_between_calls,
+            SELECT MIN(ltc.list_type_id) AS list_type_id, ltc.list_code, ltc.list_name,
+                   MIN(ltc.priority_order) AS priority_order,
+                   MIN(ltc.min_days_between_calls) AS min_days_between_calls,
                    COUNT(DISTINCT CASE
                        WHEN r.is_dnc = FALSE AND r.is_suppressed = FALSE
                        THEN r.record_id END) AS available_count,
@@ -669,8 +670,8 @@ def get_available_lists(agent: dict = Depends(require_agent)):
             LEFT JOIN records r ON rlm.record_id = r.record_id AND r.store_id = %s
             WHERE  ltc.store_id   = %s
               AND  ltc.is_active  = TRUE
-            GROUP  BY 1, 2, 3, 4, 5
-            ORDER  BY ltc.priority_order
+            GROUP  BY ltc.list_code, ltc.list_name
+            ORDER  BY priority_order
             """,
             (store_id, store_id),
         )
