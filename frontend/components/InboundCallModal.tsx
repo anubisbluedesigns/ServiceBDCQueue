@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { X, Phone } from "lucide-react";
+import { useState, useEffect, useRef } from "react";
+import { X, Phone, User, Car, Link2 } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
@@ -20,6 +20,18 @@ const DISPOSITIONS = [
   "NO LONGER OWNS",
 ];
 
+interface MatchedRecord {
+  RECORD_ID: number;
+  CUSTOMER_FIRST: string | null;
+  CUSTOMER_LAST: string | null;
+  PHONE_PRIMARY: string | null;
+  VEHICLE_YEAR: number | null;
+  VEHICLE_MAKE: string | null;
+  VEHICLE_MODEL: string | null;
+  VIN: string | null;
+  ACTIVE_LISTS: string | null;
+}
+
 interface Props {
   onClose: () => void;
 }
@@ -34,8 +46,45 @@ export default function InboundCallModal({ onClose }: Props) {
   const [apptTime, setApptTime]         = useState("");
   const [apptType, setApptType]         = useState<"Express" | "Main Shop">("Main Shop");
   const [saving, setSaving]             = useState(false);
+  const [matched, setMatched]           = useState<MatchedRecord | null>(null);
+  const [linkedRecord, setLinkedRecord] = useState<MatchedRecord | null>(null);
+  const [searching, setSearching]       = useState(false);
+  const debounceRef                     = useRef<NodeJS.Timeout | null>(null);
 
   const needsAppt = disposition === "Set Appointment";
+
+  // Debounce phone lookup
+  useEffect(() => {
+    if (linkedRecord) return; // user already confirmed a match, don't re-search
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 7) { setMatched(null); return; }
+
+    debounceRef.current = setTimeout(async () => {
+      setSearching(true);
+      try {
+        const res = await api.get("/queue/lookup-phone", { params: { phone: digits } });
+        setMatched(res.data.record ?? null);
+      } catch {
+        setMatched(null);
+      } finally {
+        setSearching(false);
+      }
+    }, 500);
+  }, [phone, linkedRecord]);
+
+  // When user links a record, auto-fill name if blank
+  const handleLink = (rec: MatchedRecord) => {
+    setLinkedRecord(rec);
+    setMatched(null);
+    if (!customerName.trim()) {
+      setCustomerName(`${rec.CUSTOMER_FIRST ?? ""} ${rec.CUSTOMER_LAST ?? ""}`.trim());
+    }
+  };
+
+  const handleUnlink = () => {
+    setLinkedRecord(null);
+  };
 
   const handleSave = async () => {
     if (!customerName.trim()) { toast.error("Enter customer name."); return; }
@@ -56,6 +105,7 @@ export default function InboundCallModal({ onClose }: Props) {
         notes:          notes || null,
         appointment_dt: apptDt,
         appt_type:      needsAppt ? apptType : undefined,
+        record_id:      linkedRecord?.RECORD_ID ?? null,
       });
       toast.success("Inbound call logged.");
       onClose();
@@ -68,7 +118,7 @@ export default function InboundCallModal({ onClose }: Props) {
 
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4">
-      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col gap-4 p-5">
+      <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col gap-4 p-5 max-h-[90vh] overflow-y-auto">
 
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -105,6 +155,63 @@ export default function InboundCallModal({ onClose }: Props) {
             />
           </div>
         </div>
+
+        {/* Record match banner */}
+        {linkedRecord ? (
+          <div className="bg-purple-50 border border-purple-200 rounded-xl px-3 py-2.5 flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2">
+              <Link2 size={14} className="text-purple-600 mt-0.5 shrink-0" />
+              <div>
+                <p className="text-xs font-semibold text-purple-800">
+                  Linked: {linkedRecord.CUSTOMER_FIRST} {linkedRecord.CUSTOMER_LAST}
+                </p>
+                <p className="text-xs text-purple-600">
+                  {linkedRecord.VEHICLE_YEAR} {linkedRecord.VEHICLE_MAKE} {linkedRecord.VEHICLE_MODEL}
+                </p>
+                {linkedRecord.ACTIVE_LISTS && (
+                  <p className="text-xs text-purple-500 mt-0.5">{linkedRecord.ACTIVE_LISTS}</p>
+                )}
+              </div>
+            </div>
+            <button onClick={handleUnlink} className="text-xs text-purple-400 hover:text-purple-700 shrink-0">unlink</button>
+          </div>
+        ) : matched ? (
+          <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5">
+            <p className="text-xs font-semibold text-blue-800 mb-1">
+              {searching ? "Searching…" : "Match found in your lists"}
+            </p>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium text-gray-800">
+                  {matched.CUSTOMER_FIRST} {matched.CUSTOMER_LAST}
+                </p>
+                <p className="text-xs text-gray-500">
+                  {matched.VEHICLE_YEAR} {matched.VEHICLE_MAKE} {matched.VEHICLE_MODEL}
+                </p>
+                {matched.ACTIVE_LISTS && (
+                  <p className="text-xs text-blue-600 mt-0.5">{matched.ACTIVE_LISTS}</p>
+                )}
+              </div>
+              <div className="flex gap-2 shrink-0">
+                <button
+                  onClick={() => handleLink(matched)}
+                  className="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700"
+                >
+                  Link
+                </button>
+                <button
+                  onClick={() => setMatched(null)}
+                  className="px-3 py-1.5 border border-gray-300 text-gray-600 rounded-lg text-xs hover:bg-gray-50"
+                >
+                  Ignore
+                </button>
+              </div>
+            </div>
+          </div>
+        ) : searching ? (
+          <p className="text-xs text-gray-400 text-center">Looking up phone…</p>
+        ) : null}
+
         <div>
           <label className="text-xs text-gray-500 block mb-1">Email</label>
           <input

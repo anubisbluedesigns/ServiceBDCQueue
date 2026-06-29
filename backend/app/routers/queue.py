@@ -505,6 +505,43 @@ def log_call(
     )
 
 
+@router.get("/lookup-phone")
+def lookup_phone(
+    phone: str = Query(...),
+    agent: dict = Depends(require_agent),
+):
+    """Find an active queue record by phone number for inbound call linking."""
+    store_id = agent["store_id"]
+    digits = "".join(c for c in phone if c.isdigit())
+    if len(digits) < 7:
+        return {"record": None}
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            SELECT
+                r.record_id, r.customer_first, r.customer_last,
+                r.phone_primary, r.phone_cell,
+                r.vehicle_year, r.vehicle_make, r.vehicle_model, r.vin,
+                LISTAGG(ltc.list_name, ', ') WITHIN GROUP (ORDER BY ltc.list_name) AS active_lists
+            FROM records r
+            JOIN record_list_membership rlm ON rlm.record_id = r.record_id AND rlm.is_active = TRUE
+            JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
+            WHERE r.store_id = %s
+              AND (
+                REGEXP_REPLACE(r.phone_primary, '[^0-9]', '') LIKE '%%' || %s || '%%'
+                OR REGEXP_REPLACE(r.phone_cell, '[^0-9]', '') LIKE '%%' || %s || '%%'
+              )
+            GROUP BY r.record_id, r.customer_first, r.customer_last,
+                     r.phone_primary, r.phone_cell,
+                     r.vehicle_year, r.vehicle_make, r.vehicle_model, r.vin
+            LIMIT 1
+            """,
+            (store_id, digits, digits),
+        )
+        row = cur.fetchone()
+    return {"record": dict(row) if row else None}
+
+
 class LogInboundRequest(BaseModel):
     customer_name: str
     phone: str
@@ -513,6 +550,7 @@ class LogInboundRequest(BaseModel):
     notes: Optional[str] = None
     appointment_dt: Optional[str] = None
     appt_type: Optional[str] = None
+    record_id: Optional[int] = None
 
 
 @router.post("/log-inbound")
@@ -535,22 +573,64 @@ def log_inbound(
     if body.disposition not in VALID:
         raise HTTPException(status_code=400, detail="Invalid disposition")
 
+    record_id = body.record_id
+
     with get_cursor() as cur:
-        cur.execute(
-            """
-            INSERT INTO contact_log
-                (record_id, agent_id, store_id, list_type_id,
-                 disposition, notes, is_auto, call_direction,
-                 customer_name_override, phone_override, email_override)
-            VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s, %s)
-            """,
-            (agent_id, store_id, body.disposition, body.notes,
-             body.customer_name, body.phone, body.email),
-        )
+        # If linked to a record, log against all active lists (same as outbound)
+        if record_id:
+            cur.execute(
+                "SELECT list_type_id FROM record_list_membership WHERE record_id = %s AND is_active = TRUE",
+                (record_id,),
+            )
+            list_type_ids = [r["LIST_TYPE_ID"] for r in cur.fetchall()] or [None]
+            for ltid in list_type_ids:
+                cur.execute(
+                    """
+                    INSERT INTO contact_log
+                        (record_id, agent_id, store_id, list_type_id,
+                         disposition, notes, is_auto, call_direction,
+                         customer_name_override, phone_override, email_override)
+                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, 'inbound', %s, %s, %s)
+                    """,
+                    (record_id, agent_id, store_id, ltid,
+                     body.disposition, body.notes,
+                     body.customer_name, body.phone, body.email),
+                )
+            # Apply suppression so record doesn't immediately re-appear in queue
+            SUPPRESS_DAYS = {
+                "Set Appointment": 30, "Completed": 30,
+                "Appt Exists / Already Done": 14, "Spoke to Customer": 3,
+                "Follow Up Promised": 3, "Left Message": 1, "No Answer": 1,
+                "No Mailbox": 1, "Guest Hung Up": 1,
+            }
+            days = SUPPRESS_DAYS.get(body.disposition)
+            if days:
+                cur.execute(
+                    """
+                    INSERT INTO auto_suppressions (record_id, reason, suppress_until)
+                    VALUES (%s, %s, DATEADD('day', %s, CURRENT_DATE))
+                    """,
+                    (record_id, body.disposition, days),
+                )
+        else:
+            cur.execute(
+                """
+                INSERT INTO contact_log
+                    (record_id, agent_id, store_id, list_type_id,
+                     disposition, notes, is_auto, call_direction,
+                     customer_name_override, phone_override, email_override)
+                VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s, %s)
+                """,
+                (agent_id, store_id, body.disposition, body.notes,
+                 body.customer_name, body.phone, body.email),
+            )
 
         cur.execute(
-            "SELECT MAX(log_id) AS log_id FROM contact_log WHERE agent_id = %s AND record_id IS NULL",
-            (agent_id,),
+            """
+            SELECT MAX(log_id) AS log_id FROM contact_log
+            WHERE agent_id = %s AND store_id = %s
+            """,
+            (agent_id, store_id),
         )
         log_id = cur.fetchone()["LOG_ID"]
 
@@ -559,9 +639,9 @@ def log_inbound(
                 """
                 INSERT INTO appointments
                     (log_id, record_id, agent_id, store_id, appointment_dt, appt_type, show_status)
-                VALUES (%s, NULL, %s, %s, %s, %s, 'Showed')
+                VALUES (%s, %s, %s, %s, %s, %s, 'Showed')
                 """,
-                (log_id, agent_id, store_id,
+                (log_id, record_id, agent_id, store_id,
                  body.appointment_dt, body.appt_type or "Main Shop"),
             )
 
