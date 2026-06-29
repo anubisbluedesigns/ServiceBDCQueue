@@ -674,7 +674,7 @@ def get_available_lists(agent: dict = Depends(require_agent)):
             WHERE  ltc.store_id   = %s
               AND  ltc.is_active  = TRUE
             GROUP  BY ltc.list_code, ltc.list_name
-            ORDER  BY priority_order
+            ORDER  BY MIN(ltc.priority_order)
             """,
             (store_id, store_id),
         )

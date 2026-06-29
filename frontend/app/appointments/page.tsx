@@ -209,7 +209,7 @@ export default function AppointmentsPage() {
                           {a.PHONE_PRIMARY}
                         </a>
                         <button
-                          onClick={() => { navigator.clipboard.writeText(a.PHONE_PRIMARY); toast.success("Copied!"); }}
+                          onClick={() => { navigator.clipboard.writeText(a.PHONE_PRIMARY ?? ""); toast.success("Copied!"); }}
                           className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded px-1.5 py-0.5 hover:border-gray-400 transition-colors"
                         >copy</button>
                       </div>
