@@ -660,9 +660,8 @@ def get_available_lists(agent: dict = Depends(require_agent)):
     with get_cursor() as cur:
         cur.execute(
             """
-            SELECT MAX(ltc.list_type_id) AS list_type_id, ltc.list_code, ltc.list_name,
-                   MIN(ltc.priority_order) AS priority_order,
-                   MIN(ltc.min_days_between_calls) AS min_days_between_calls,
+            SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
+                   ltc.priority_order, ltc.min_days_between_calls,
                    COUNT(DISTINCT CASE
                        WHEN r.is_dnc = FALSE AND r.is_suppressed = FALSE
                        THEN r.record_id END) AS available_count,
@@ -673,8 +672,8 @@ def get_available_lists(agent: dict = Depends(require_agent)):
             LEFT JOIN records r ON rlm.record_id = r.record_id AND r.store_id = %s
             WHERE  ltc.store_id   = %s
               AND  ltc.is_active  = TRUE
-            GROUP  BY ltc.list_code, ltc.list_name
-            ORDER  BY MIN(ltc.priority_order)
+            GROUP  BY 1, 2, 3, 4, 5
+            ORDER  BY ltc.priority_order
             """,
             (store_id, store_id),
         )
