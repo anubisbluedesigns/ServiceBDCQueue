@@ -613,6 +613,18 @@ async def upload_confirm(
                 )
             """)
 
+            # Remove duplicate memberships for this list (keep most recent per record)
+            cur.execute("""
+                DELETE FROM record_list_membership
+                WHERE list_type_id = %(list_type_id)s
+                  AND (record_id, added_at) NOT IN (
+                      SELECT record_id, MAX(added_at)
+                      FROM record_list_membership
+                      WHERE list_type_id = %(list_type_id)s
+                      GROUP BY record_id
+                  )
+            """, {"list_type_id": list_type_id})
+
             # Bulk MERGE into record_list_membership
             cur.execute("""
                 MERGE INTO record_list_membership AS tgt

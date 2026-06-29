@@ -69,12 +69,13 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
 
     cursor.execute(
         """
-        SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
+        SELECT DISTINCT ltc.list_type_id, ltc.list_code, ltc.list_name,
                ltc.store_id,
-               rlm.list_specific_data
+               ANY_VALUE(rlm.list_specific_data) AS list_specific_data
         FROM   record_list_membership rlm
         JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
         WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
+        GROUP BY ltc.list_type_id, ltc.list_code, ltc.list_name, ltc.store_id
         ORDER  BY ltc.priority_order
         """,
         (record_id,),
