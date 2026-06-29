@@ -308,14 +308,26 @@ export default function QueuePage() {
                     {record.customer_first} {record.customer_last}
                   </p>
                   {record.phone_primary && (
-                    <a href={`tel:${record.phone_primary}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1">
-                      <Phone size={13} /> {record.phone_primary}
-                    </a>
+                    <div className="flex items-center gap-2">
+                      <a href={`tel:${record.phone_primary}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1">
+                        <Phone size={13} /> {record.phone_primary}
+                      </a>
+                      <button
+                        onClick={() => { navigator.clipboard.writeText(record.phone_primary); toast.success("Copied!"); }}
+                        className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded px-1.5 py-0.5 hover:border-gray-400 transition-colors"
+                      >copy</button>
+                    </div>
                   )}
                   {record.phone_cell && record.phone_cell !== record.phone_primary && (
-                    <a href={`tel:${record.phone_cell}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1 mt-0.5">
-                      <Phone size={13} /> {record.phone_cell} <span className="text-gray-400">(cell)</span>
-                    </a>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <a href={`tel:${record.phone_cell}`} className="text-blue-600 text-sm hover:underline flex items-center gap-1">
+                        <Phone size={13} /> {record.phone_cell} <span className="text-gray-400">(cell)</span>
+                      </a>
+                      <button
+                        onClick={() => { navigator.clipboard.writeText(record.phone_cell); toast.success("Copied!"); }}
+                        className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded px-1.5 py-0.5 hover:border-gray-400 transition-colors"
+                      >copy</button>
+                    </div>
                   )}
                 </div>
               </div>
