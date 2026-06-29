@@ -20,7 +20,7 @@ interface Appointment {
   CUSTOMER_FIRST: string | null;
   CUSTOMER_LAST: string | null;
   PHONE_PRIMARY: string | null;
-  VIN: string;
+  VIN: string | null;
   VEHICLE_YEAR: number | null;
   VEHICLE_MAKE: string | null;
   VEHICLE_MODEL: string | null;

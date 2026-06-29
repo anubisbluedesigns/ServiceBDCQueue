@@ -67,9 +67,9 @@ def list_appointments(
                 a.notes,
                 a.created_at::VARCHAR          AS created_at,
                 a.marked_at::VARCHAR           AS marked_at,
-                r.customer_first,
-                r.customer_last,
-                r.phone_primary,
+                COALESCE(r.customer_first, cl.customer_name_override)  AS customer_first,
+                COALESCE(r.customer_last,  '')                          AS customer_last,
+                COALESCE(r.phone_primary,  cl.phone_override)           AS phone_primary,
                 r.phone_cell,
                 r.vin,
                 r.vehicle_year,
@@ -79,8 +79,8 @@ def list_appointments(
                 mb.first_name || ' ' || mb.last_name  AS marked_by_name,
                 ltc.list_name
             FROM appointments a
-            JOIN records r       ON a.record_id  = r.record_id
-            JOIN agents ag       ON a.agent_id   = ag.agent_id
+            LEFT JOIN records r       ON a.record_id  = r.record_id
+            JOIN agents ag            ON a.agent_id   = ag.agent_id
             LEFT JOIN agents mb  ON a.marked_by  = mb.agent_id
             LEFT JOIN contact_log cl  ON a.log_id = cl.log_id
             LEFT JOIN list_type_config ltc ON cl.list_type_id = ltc.list_type_id
