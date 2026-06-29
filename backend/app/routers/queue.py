@@ -660,7 +660,7 @@ def get_available_lists(agent: dict = Depends(require_agent)):
     with get_cursor() as cur:
         cur.execute(
             """
-            SELECT MIN(ltc.list_type_id) AS list_type_id, ltc.list_code, ltc.list_name,
+            SELECT MAX(ltc.list_type_id) AS list_type_id, ltc.list_code, ltc.list_name,
                    MIN(ltc.priority_order) AS priority_order,
                    MIN(ltc.min_days_between_calls) AS min_days_between_calls,
                    COUNT(DISTINCT CASE
