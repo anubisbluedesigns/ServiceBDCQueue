@@ -71,7 +71,9 @@ def get_cursor() -> Generator:
     # Validate connection before use — catches expired tokens after long idle periods
     conn = get_connection()
     try:
-        conn.cursor().execute("SELECT 1")
+        ping = conn.cursor()
+        ping.execute("SELECT 1")
+        ping.close()
     except (ReauthenticationRequest, Exception):
         conn = _reset_connection()
 
