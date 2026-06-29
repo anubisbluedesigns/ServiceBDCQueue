@@ -71,11 +71,14 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
         """
         SELECT ltc.list_type_id, ltc.list_code, ltc.list_name,
                ltc.store_id,
-               MAX(rlm.list_specific_data::VARCHAR) AS list_specific_data
+               rlm.list_specific_data
         FROM   record_list_membership rlm
         JOIN   list_type_config ltc ON rlm.list_type_id = ltc.list_type_id
         WHERE  rlm.record_id = %s AND rlm.is_active = TRUE
-        GROUP BY ltc.list_type_id, ltc.list_code, ltc.list_name, ltc.store_id
+          AND  rlm.added_at = (
+              SELECT MAX(added_at) FROM record_list_membership r2
+              WHERE r2.record_id = rlm.record_id AND r2.list_type_id = rlm.list_type_id
+          )
         ORDER  BY ltc.priority_order
         """,
         (record_id,),
