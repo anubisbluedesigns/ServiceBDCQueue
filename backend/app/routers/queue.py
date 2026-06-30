@@ -236,6 +236,7 @@ def get_next_record(
     Applies all suppression rules: DNC, VinSolutions RO, call interval.
     """
     store_id = agent["store_id"]
+    agent_id = int(agent["sub"])
 
     with get_cursor() as cur:
         # Get call interval for this list
