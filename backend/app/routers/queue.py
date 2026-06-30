@@ -487,9 +487,13 @@ def log_call(
             _suppress_record(cur, body.record_id, store_id, reason, "agent_disposition")
             suppressed = True
 
-        elif body.disposition in ("Not Needed Yet", "Not Due") and body.follow_up_date:
-            _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition",
-                             until_date=body.follow_up_date)
+        elif body.disposition in ("Not Needed Yet", "Not Due"):
+            if body.follow_up_date:
+                _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition",
+                                 until_date=body.follow_up_date)
+            else:
+                # No date provided — suppress for 30 days by default
+                _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition", days=30)
             suppressed = True
 
         elif body.disposition == "Skipped":

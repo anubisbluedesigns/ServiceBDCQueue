@@ -376,28 +376,51 @@ export default function QueuePage() {
                 </div>
               )}
 
-              {/* Contact history toggle */}
+              {/* Contact history — most recent always visible, rest expandable */}
               {record.contact_history?.length > 0 && (
-                <button
-                  onClick={() => setShowHistory(!showHistory)}
-                  className="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-800"
-                >
-                  <ChevronDown size={15} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
-                  {record.contact_history.length} prior contact{record.contact_history.length !== 1 ? "s" : ""}
-                </button>
-              )}
-              {showHistory && (
-                <div className="flex flex-col gap-2">
-                  {record.contact_history.map((h, i) => (
-                    <div key={i} className="text-sm bg-gray-50 rounded-lg px-3 py-2">
-                      <div className="flex justify-between text-xs text-gray-400 mb-0.5">
+                <div className="flex flex-col gap-1.5">
+                  <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
+                    Contact History ({record.contact_history.length})
+                  </p>
+                  {/* Always show most recent */}
+                  {record.contact_history.slice(0, 1).map((h, i) => (
+                    <div key={i} className="text-sm bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                      <div className="flex justify-between text-xs text-amber-600 mb-0.5">
                         <span>{h.agent_name}</span>
                         <span>{new Date(h.logged_at).toLocaleDateString()}</span>
                       </div>
-                      <span className="font-medium text-gray-700">{h.disposition}</span>
+                      <span className="font-medium text-gray-800">{h.disposition}</span>
+                      {h.list_name && <span className="ml-2 text-xs text-gray-400">({h.list_name})</span>}
                       {h.notes && <p className="text-gray-500 mt-0.5">{h.notes}</p>}
                     </div>
                   ))}
+                  {/* Remaining contacts behind toggle */}
+                  {record.contact_history.length > 1 && (
+                    <>
+                      <button
+                        onClick={() => setShowHistory(!showHistory)}
+                        className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 self-start"
+                      >
+                        <ChevronDown size={13} className={`transition-transform ${showHistory ? "rotate-180" : ""}`} />
+                        {showHistory ? "Hide" : `Show ${record.contact_history.length - 1} more`}
+                      </button>
+                      {showHistory && (
+                        <div className="flex flex-col gap-1.5">
+                          {record.contact_history.slice(1).map((h, i) => (
+                            <div key={i} className="text-sm bg-gray-50 rounded-lg px-3 py-2">
+                              <div className="flex justify-between text-xs text-gray-400 mb-0.5">
+                                <span>{h.agent_name}</span>
+                                <span>{new Date(h.logged_at).toLocaleDateString()}</span>
+                              </div>
+                              <span className="font-medium text-gray-700">{h.disposition}</span>
+                              {h.list_name && <span className="ml-2 text-xs text-gray-400">({h.list_name})</span>}
+                              {h.notes && <p className="text-gray-500 mt-0.5">{h.notes}</p>}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               )}
 
