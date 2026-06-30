@@ -611,10 +611,11 @@ def log_inbound(
             if days:
                 cur.execute(
                     """
-                    INSERT INTO auto_suppressions (record_id, reason, suppress_until)
-                    VALUES (%s, %s, DATEADD('day', %s, CURRENT_DATE))
+                    INSERT INTO auto_suppressions
+                        (record_id, store_id, reason, suppressed_until, source, is_active)
+                    VALUES (%s, %s, %s, DATEADD('day', %s, CURRENT_DATE), 'agent_disposition', TRUE)
                     """,
-                    (record_id, body.disposition, days),
+                    (record_id, store_id, body.disposition, days),
                 )
         else:
             cur.execute(
