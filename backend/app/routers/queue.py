@@ -306,11 +306,16 @@ def get_next_record(
                      AND  is_active  = TRUE
                      AND  (suppressed_until IS NULL OR suppressed_until > CURRENT_TIMESTAMP)
               )
+              AND  r.record_id NOT IN (
+                   SELECT record_id FROM queue_claims
+                   WHERE  store_id  = %s
+                     AND  claimed_at > DATEADD('minute', -10, CURRENT_TIMESTAMP)
+              )
             ORDER  BY r.is_spanish {spanish_sort},
                       lc.last_called ASC NULLS FIRST
             LIMIT  1
             """,
-            (store_id, list_type_id, min_days, store_id),
+            (store_id, list_type_id, min_days, store_id, store_id),
         )
         row = cur.fetchone()
         if not row:
@@ -320,6 +325,20 @@ def get_next_record(
             )
 
         record_id = row["RECORD_ID"]
+
+        # Claim this record so other agents skip it (expires in 10 min)
+        # Merge so re-fetching the same record refreshes the claim
+        cur.execute(
+            """
+            MERGE INTO queue_claims AS tgt
+            USING (SELECT %s AS record_id, %s AS agent_id, %s AS store_id) AS src
+            ON tgt.record_id = src.record_id
+            WHEN MATCHED THEN UPDATE SET agent_id = src.agent_id, claimed_at = CURRENT_TIMESTAMP
+            WHEN NOT MATCHED THEN INSERT (record_id, agent_id, store_id)
+            VALUES (src.record_id, src.agent_id, src.store_id)
+            """,
+            (record_id, agent_id, store_id),
+        )
         active_lists = _get_active_lists(cur, record_id)
         contact_history = _get_contact_history(cur, record_id)
         sales_activity = _has_recent_sales_activity(cur, row["VIN"], store_id)
@@ -493,6 +512,12 @@ def log_call(
                     f"SELECT DATEADD('day', {days}, CURRENT_DATE)::VARCHAR AS next_date"
                 )
                 next_available = cur.fetchone()["NEXT_DATE"]
+
+        # Release queue claim so record moves on appropriately
+        cur.execute(
+            "DELETE FROM queue_claims WHERE record_id = %s",
+            (body.record_id,),
+        )
 
         # Spanish flag update
         if body.is_spanish:
