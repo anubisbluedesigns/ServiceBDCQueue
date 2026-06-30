@@ -64,6 +64,11 @@ export default function AppointmentsPage() {
   const [loading, setLoading]   = useState(false);
   const [marking, setMarking]   = useState<number | null>(null);
   const [showInbound, setShowInbound] = useState(false);
+  const [rescheduling, setRescheduling] = useState<Appointment | null>(null);
+  const [rescheduleDate, setRescheduleDate] = useState("");
+  const [rescheduleTime, setRescheduleTime] = useState("");
+  const [rescheduleType, setRescheduleType] = useState<"Main Shop" | "Express">("Main Shop");
+  const [savingReschedule, setSavingReschedule] = useState(false);
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -87,6 +92,39 @@ export default function AppointmentsPage() {
   useEffect(() => {
     if (agent) fetchAppointments();
   }, [agent, fetchAppointments]);
+
+  const openReschedule = (a: Appointment) => {
+    const dt = new Date(a.APPOINTMENT_DT);
+    setRescheduleDate(dt.toISOString().slice(0, 10));
+    setRescheduleTime(dt.toTimeString().slice(0, 5));
+    setRescheduleType(a.APPT_TYPE ?? "Main Shop");
+    setRescheduling(a);
+  };
+
+  const saveReschedule = async () => {
+    if (!rescheduling || !rescheduleDate || !rescheduleTime) return;
+    setSavingReschedule(true);
+    try {
+      const dt = `${rescheduleDate}T${rescheduleTime}:00`;
+      await api.patch(`/appointments/${rescheduling.APPOINTMENT_ID}/reschedule`, {
+        appointment_dt: dt,
+        appt_type: rescheduleType,
+      });
+      setAppointments((prev) =>
+        prev.map((a) =>
+          a.APPOINTMENT_ID === rescheduling.APPOINTMENT_ID
+            ? { ...a, APPOINTMENT_DT: dt, APPT_TYPE: rescheduleType, SHOW_STATUS: "Showed" }
+            : a
+        )
+      );
+      toast.success("Appointment rescheduled.");
+      setRescheduling(null);
+    } catch {
+      toast.error("Failed to reschedule.");
+    } finally {
+      setSavingReschedule(false);
+    }
+  };
 
   const markStatus = async (id: number, status: "Showed" | "No-Show" | "Pending") => {
     setMarking(id);
@@ -245,6 +283,13 @@ export default function AppointmentsPage() {
                       {a.SHOW_STATUS}
                     </span>
 
+                    <button
+                      onClick={() => openReschedule(a)}
+                      className="text-xs px-2 py-1 border border-blue-300 text-blue-600 rounded-md hover:bg-blue-50"
+                    >
+                      Reschedule
+                    </button>
+
                     {a.SHOW_STATUS !== "No-Show" && (
                       <button
                         onClick={() => markStatus(a.APPOINTMENT_ID, "No-Show")}
@@ -280,6 +325,67 @@ export default function AppointmentsPage() {
       </button>
 
       {showInbound && <InboundCallModal onClose={() => setShowInbound(false)} />}
+
+      {rescheduling && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
+          <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 flex flex-col gap-4">
+            <p className="font-semibold text-gray-900">Reschedule Appointment</p>
+            <p className="text-sm text-gray-500">
+              {rescheduling.CUSTOMER_FIRST} {rescheduling.CUSTOMER_LAST}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">New Date</label>
+                <input
+                  type="date"
+                  value={rescheduleDate}
+                  onChange={(e) => setRescheduleDate(e.target.value)}
+                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+              <div>
+                <label className="text-xs text-gray-500 block mb-1">New Time</label>
+                <input
+                  type="time"
+                  value={rescheduleTime}
+                  onChange={(e) => setRescheduleTime(e.target.value)}
+                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+              </div>
+            </div>
+            <div className="flex gap-2">
+              {(["Main Shop", "Express"] as const).map((t) => (
+                <button
+                  key={t}
+                  onClick={() => setRescheduleType(t)}
+                  className={`flex-1 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                    rescheduleType === t
+                      ? "bg-blue-600 text-white border-blue-600"
+                      : "bg-white text-gray-700 border-gray-300"
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <div className="flex gap-2 pt-1">
+              <button
+                onClick={() => setRescheduling(null)}
+                className="flex-1 py-2 border border-gray-300 rounded-lg text-sm text-gray-600 hover:bg-gray-50"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={saveReschedule}
+                disabled={savingReschedule || !rescheduleDate || !rescheduleTime}
+                className="flex-1 py-2 bg-blue-600 text-white rounded-lg text-sm font-semibold hover:bg-blue-700 disabled:opacity-40"
+              >
+                {savingReschedule ? "Saving…" : "Save"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -12,6 +12,11 @@ class MarkShowRequest(BaseModel):
     notes: Optional[str] = None
 
 
+class RescheduleRequest(BaseModel):
+    appointment_dt: str   # ISO datetime string
+    appt_type: Optional[str] = None
+
+
 class SetGoalRequest(BaseModel):
     goal_month: str            # "YYYY-MM-01"
     agent_id: Optional[int] = None
@@ -130,6 +135,35 @@ def mark_appointment(
         )
 
     return {"appointment_id": appointment_id, "show_status": body.show_status}
+
+
+@router.patch("/{appointment_id}/reschedule")
+def reschedule_appointment(
+    appointment_id: int,
+    body: RescheduleRequest,
+    agent: dict = Depends(require_agent),
+):
+    store_id = agent["store_id"]
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT store_id FROM appointments WHERE appointment_id = %s",
+            (appointment_id,),
+        )
+        row = cur.fetchone()
+        if not row or row["STORE_ID"] != store_id:
+            raise HTTPException(status_code=404, detail="Appointment not found")
+
+        cur.execute(
+            """
+            UPDATE appointments SET
+                appointment_dt = %s,
+                appt_type      = COALESCE(%s, appt_type),
+                show_status    = 'Showed'
+            WHERE appointment_id = %s
+            """,
+            (body.appointment_dt, body.appt_type, appointment_id),
+        )
+    return {"appointment_id": appointment_id, "appointment_dt": body.appointment_dt}
 
 
 # ── Goals ──────────────────────────────────────────────────────────────────
