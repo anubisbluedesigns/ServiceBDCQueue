@@ -135,23 +135,23 @@ export default function InboundCallModal({ onClose }: Props) {
         {/* Customer info */}
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Customer Name <span className="text-red-500">*</span></label>
+            <label className="text-xs text-gray-600 font-medium block mb-1">Customer Name <span className="text-red-500">*</span></label>
             <input
               type="text"
               value={customerName}
               onChange={(e) => setCustomerName(e.target.value)}
               placeholder="First Last"
-              className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
           <div>
-            <label className="text-xs text-gray-500 block mb-1">Phone <span className="text-red-500">*</span></label>
+            <label className="text-xs text-gray-600 font-medium block mb-1">Phone <span className="text-red-500">*</span></label>
             <input
               type="tel"
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="208-555-0100"
-              className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
             />
           </div>
         </div>
@@ -213,19 +213,19 @@ export default function InboundCallModal({ onClose }: Props) {
         ) : null}
 
         <div>
-          <label className="text-xs text-gray-500 block mb-1">Email</label>
+          <label className="text-xs text-gray-600 font-medium block mb-1">Email</label>
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="customer@email.com"
-            className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+            className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
         </div>
 
         {/* Disposition */}
         <div>
-          <label className="text-xs text-gray-500 block mb-2">Disposition</label>
+          <label className="text-xs text-gray-600 font-medium block mb-2">Disposition</label>
           <div className="flex flex-wrap gap-2">
             {DISPOSITIONS.map((d) => (
               <button
@@ -248,21 +248,21 @@ export default function InboundCallModal({ onClose }: Props) {
           <div className="bg-purple-50 rounded-xl p-3 flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-gray-500 block mb-1">Date</label>
+                <label className="text-xs text-gray-600 font-medium block mb-1">Date</label>
                 <input
                   type="date"
                   value={apptDate}
                   onChange={(e) => setApptDate(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
               <div>
-                <label className="text-xs text-gray-500 block mb-1">Time</label>
+                <label className="text-xs text-gray-600 font-medium block mb-1">Time</label>
                 <input
                   type="time"
                   value={apptTime}
                   onChange={(e) => setApptTime(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+                  className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500"
                 />
               </div>
             </div>
@@ -286,13 +286,13 @@ export default function InboundCallModal({ onClose }: Props) {
 
         {/* Notes */}
         <div>
-          <label className="text-xs text-gray-500 block mb-1">Notes</label>
+          <label className="text-xs text-gray-600 font-medium block mb-1">Notes</label>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             placeholder="Optional"
-            className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+            className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
           />
         </div>
 
