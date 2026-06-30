@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import api from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import toast from "react-hot-toast";
 
 interface Store {
   STORE_ID: number;
@@ -43,6 +44,8 @@ export default function StoreSwitcher() {
       await switchStore(storeId);
       setOpen(false);
       window.location.reload();
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to switch store.");
     } finally {
       setSwitching(false);
     }
