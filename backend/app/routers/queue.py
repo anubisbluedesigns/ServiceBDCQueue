@@ -315,7 +315,7 @@ def get_next_record(
               AND  r.record_id NOT IN (
                    SELECT record_id FROM queue_claims
                    WHERE  store_id  = %s
-                     AND  claimed_at > DATEADD('minute', -10, CURRENT_TIMESTAMP)
+                     AND  claimed_at > DATEADD('minute', -20, CURRENT_TIMESTAMP)
               )
             ORDER  BY r.is_spanish {spanish_sort},
                       lc.last_called ASC NULLS FIRST
@@ -506,14 +506,32 @@ def log_call(
             _suppress_record(cur, body.record_id, store_id, "call_interval", "queue_rule", days=1)
 
         else:
-            # Apply call interval suppression
+            # Per-disposition floor: minimum days regardless of list config
+            DISPOSITION_FLOOR = {
+                "Set Appointment":          30,
+                "Completed":                30,
+                "Appt Exists / Already Done": 14,
+                "Declined Appointment":     14,
+                "Elsewhere/Self":           14,
+                "Follow Up Promised":        3,
+                "Spoke to Customer":         3,
+                "Left Message":              1,
+                "No Answer":                 1,
+                "No Mailbox":                1,
+                "Guest Hung Up":             1,
+                "Disconnected/Bad #":        1,
+            }
+            floor = DISPOSITION_FLOOR.get(body.disposition, 0)
+
             cur.execute(
                 "SELECT min_days_between_calls FROM list_type_config WHERE list_type_id = %s",
                 (body.list_type_id,),
             )
             config = cur.fetchone()
             if config:
-                days = config["MIN_DAYS_BETWEEN_CALLS"]
+                days = max(config["MIN_DAYS_BETWEEN_CALLS"] or 0, floor)
+                if days < 1:
+                    days = 1  # always suppress at minimum 1 day after any contact
                 _suppress_record(
                     cur, body.record_id, store_id,
                     "call_interval", "queue_rule", days=days,
