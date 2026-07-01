@@ -117,7 +117,7 @@ export default function AppointmentsPage() {
             : a
         )
       );
-      toast.success("Appointment rescheduled.");
+      toast.success("Appointment updated.");
       setRescheduling(null);
     } catch {
       toast.error("Failed to reschedule.");
@@ -239,7 +239,7 @@ export default function AppointmentsPage() {
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="flex flex-col gap-0.5">
                     <p className="font-semibold text-gray-900">
-                      {a.CUSTOMER_FIRST} {a.CUSTOMER_LAST}
+                      {[a.CUSTOMER_FIRST, a.CUSTOMER_LAST].filter(Boolean).join(" ") || "Unknown Customer"}
                     </p>
                     {a.PHONE_PRIMARY && (
                       <div className="flex items-center gap-2">
@@ -287,7 +287,7 @@ export default function AppointmentsPage() {
                       onClick={() => openReschedule(a)}
                       className="text-xs px-2 py-1 border border-blue-300 text-blue-600 rounded-md hover:bg-blue-50"
                     >
-                      Reschedule
+                      Edit
                     </button>
 
                     {a.SHOW_STATUS !== "No-Show" && (
@@ -329,13 +329,13 @@ export default function AppointmentsPage() {
       {rescheduling && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 flex flex-col gap-4">
-            <p className="font-semibold text-gray-900">Reschedule Appointment</p>
-            <p className="text-sm text-gray-500">
-              {rescheduling.CUSTOMER_FIRST} {rescheduling.CUSTOMER_LAST}
+            <p className="font-semibold text-gray-900">Edit Appointment</p>
+            <p className="text-sm text-gray-600">
+              {[rescheduling.CUSTOMER_FIRST, rescheduling.CUSTOMER_LAST].filter(Boolean).join(" ") || "Unknown Customer"}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-xs text-gray-600 font-medium block mb-1">New Date</label>
+                <label className="text-xs text-gray-600 font-medium block mb-1">Date</label>
                 <input
                   type="date"
                   value={rescheduleDate}
@@ -344,7 +344,7 @@ export default function AppointmentsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-gray-600 font-medium block mb-1">New Time</label>
+                <label className="text-xs text-gray-600 font-medium block mb-1">Time</label>
                 <input
                   type="time"
                   value={rescheduleTime}
