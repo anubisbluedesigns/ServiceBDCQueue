@@ -372,7 +372,9 @@ export default function QueuePage() {
                     ))
                   }
                   {record.active_lists.filter((l: any) => l.list_code === "RECALL").every((l: any) => !l.recalls?.length) && (
-                    <p className="text-sm text-gray-500">No recall details on file.</p>
+                    record.active_lists.some((l: any) => l.list_code === "RECALL" && l.recalls_unspecified)
+                      ? <p className="text-sm text-amber-700">Recall on file — confirm specific campaigns with service advisor.</p>
+                      : <p className="text-sm text-gray-500">No recall details on file.</p>
                   )}
                 </div>
               )}

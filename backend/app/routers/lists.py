@@ -495,13 +495,18 @@ async def upload_confirm(
             if is_recall_list and vin in vin_campaigns:
                 extra["_recall_campaigns"] = vin_campaigns[vin]
 
+            # Recall lists are Subaru-specific — default blank make to SUBARU
+            vehicle_make = gv("vehicle_make")
+            if is_recall_list and not vehicle_make:
+                vehicle_make = "SUBARU"
+
             rows.append((
                 vin, store_id,
                 gv("customer_first"), gv("customer_last"),
                 gv("phone_primary"),  gv("phone_cell"),
                 gv("email"),
                 _clean_int(gv("vehicle_year")),
-                gv("vehicle_make"),   gv("vehicle_model"),
+                vehicle_make,         gv("vehicle_model"),
                 _clean_int(gv("vehicle_mileage")),
                 json.dumps(extra),
             ))

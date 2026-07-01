@@ -137,7 +137,9 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
             if campaigns:
                 entry["recalls"] = [rc for rc in all_recalls if rc["campaign_code"] in campaigns]
             else:
-                entry["recalls"] = all_recalls
+                # No per-record campaign codes stored — don't dump all store recalls
+                entry["recalls"] = []
+                entry["recalls_unspecified"] = True
         rows.append(entry)
     return rows
 

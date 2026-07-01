@@ -137,6 +137,27 @@ def mark_appointment(
     return {"appointment_id": appointment_id, "show_status": body.show_status}
 
 
+@router.delete("/{appointment_id}")
+def delete_appointment(
+    appointment_id: int,
+    agent: dict = Depends(require_lead),
+):
+    store_id = agent["store_id"]
+    with get_cursor() as cur:
+        cur.execute(
+            "SELECT store_id FROM appointments WHERE appointment_id = %s",
+            (appointment_id,),
+        )
+        row = cur.fetchone()
+        if not row or row["STORE_ID"] != store_id:
+            raise HTTPException(status_code=404, detail="Appointment not found")
+        cur.execute(
+            "DELETE FROM appointments WHERE appointment_id = %s",
+            (appointment_id,),
+        )
+    return {"appointment_id": appointment_id, "deleted": True}
+
+
 @router.patch("/{appointment_id}/reschedule")
 def reschedule_appointment(
     appointment_id: int,

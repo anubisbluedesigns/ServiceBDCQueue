@@ -69,6 +69,8 @@ export default function AppointmentsPage() {
   const [rescheduleTime, setRescheduleTime] = useState("");
   const [rescheduleType, setRescheduleType] = useState<"Main Shop" | "Express">("Main Shop");
   const [savingReschedule, setSavingReschedule] = useState(false);
+  const [deleting, setDeleting] = useState<number | null>(null);
+  const canDelete = agent && ["lead", "manager"].includes(agent.role);
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -138,6 +140,20 @@ export default function AppointmentsPage() {
       toast.error("Failed to update appointment.");
     } finally {
       setMarking(null);
+    }
+  };
+
+  const deleteAppointment = async (id: number) => {
+    if (!confirm("Delete this appointment? This cannot be undone.")) return;
+    setDeleting(id);
+    try {
+      await api.delete(`/appointments/${id}`);
+      setAppointments((prev) => prev.filter((a) => a.APPOINTMENT_ID !== id));
+      toast.success("Appointment deleted.");
+    } catch {
+      toast.error("Failed to delete appointment.");
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -306,6 +322,15 @@ export default function AppointmentsPage() {
                         className="text-xs px-2 py-1 border border-gray-300 text-gray-600 rounded-md hover:bg-gray-50 disabled:opacity-40"
                       >
                         Undo
+                      </button>
+                    )}
+                    {canDelete && (
+                      <button
+                        onClick={() => deleteAppointment(a.APPOINTMENT_ID)}
+                        disabled={deleting === a.APPOINTMENT_ID}
+                        className="text-xs px-2 py-1 border border-red-200 text-red-400 rounded-md hover:bg-red-50 hover:text-red-600 hover:border-red-400 disabled:opacity-40 transition-colors"
+                      >
+                        {deleting === a.APPOINTMENT_ID ? "…" : "Delete"}
                       </button>
                     )}
                   </div>
