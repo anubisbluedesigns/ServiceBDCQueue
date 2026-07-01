@@ -624,7 +624,7 @@ def log_inbound(
                         (record_id, agent_id, store_id, list_type_id,
                          disposition, notes, is_auto, call_direction,
                          customer_name_override, phone_override, email_override)
-                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, 'inbound', %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, 'callback', %s, %s, %s)
                     """,
                     (record_id, agent_id, store_id, ltid,
                      body.disposition, body.notes,
