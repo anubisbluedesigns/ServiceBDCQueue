@@ -555,12 +555,6 @@ export default function QueuePage() {
                 >
                   {submitting ? "Logging…" : "Log & Next"}
                 </button>
-                <button
-                  onClick={handleSkip}
-                  className="px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg text-sm hover:bg-gray-50 transition-colors"
-                >
-                  Skip
-                </button>
               </div>
             </div>
           </div>
