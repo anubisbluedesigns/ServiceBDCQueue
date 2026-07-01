@@ -434,14 +434,35 @@ async def upload_confirm(
         vin_col     = mapping.get("vin", "")
         mapped_cols = set(v for v in mapping.values() if v)
 
-        # Detect recall-specific columns by name (case-insensitive)
-        col_lower   = {c.lower(): c for c in df.columns}
+        # Detect recall-specific columns — try multiple common aliases
+        col_lower = {c.lower().strip(): c for c in df.columns}
+
+        def _find_col(*aliases):
+            for a in aliases:
+                if a in col_lower:
+                    return col_lower[a]
+            return None
+
         recall_cols = {
-            "campaign_code":  col_lower.get("campaign code"),
-            "procedure_code": col_lower.get("procedure code"),
-            "recall_type":    col_lower.get("recall type"),
-            "recall_status":  col_lower.get("recall status"),
-            "description":    col_lower.get("recall description"),
+            "campaign_code":  _find_col(
+                "campaign code", "campaign", "campaign #", "campaign number",
+                "campaign no", "campaign no.", "recall campaign", "open campaign",
+                "campaigncode", "campaignnumber",
+            ),
+            "procedure_code": _find_col(
+                "procedure code", "procedure", "procedure #", "procedure number",
+                "proc code", "proc", "procedurecode",
+            ),
+            "recall_type":    _find_col(
+                "recall type", "type", "recall_type",
+            ),
+            "recall_status":  _find_col(
+                "recall status", "status", "recall_status",
+            ),
+            "description":    _find_col(
+                "recall description", "description", "recall desc", "campaign description",
+                "campaign desc", "recall name", "remedy description",
+            ),
         }
         is_recall_list = any(v for v in recall_cols.values())
 

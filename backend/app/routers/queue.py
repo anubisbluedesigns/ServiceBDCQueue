@@ -64,7 +64,7 @@ class LogCallResponse(BaseModel):
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
-def _get_active_lists(cursor, record_id: int) -> list[dict]:
+def _get_active_lists(cursor, record_id: int, store_id: int = None) -> list[dict]:
     import json as _json
 
     cursor.execute(
@@ -85,8 +85,11 @@ def _get_active_lists(cursor, record_id: int) -> list[dict]:
     )
     list_rows = cursor.fetchall()
 
-    # Collect store_ids that need recall data
-    recall_store_ids = list({r["STORE_ID"] for r in list_rows if r["LIST_CODE"] == "RECALL"})
+    # Use the record's own store_id for recall lookups — the list config store_id
+    # can point to the wrong store if lists are shared or misconfigured.
+    if store_id is None and list_rows:
+        store_id = list_rows[0]["STORE_ID"]
+    recall_store_ids = [store_id] if store_id and any(r["LIST_CODE"] == "RECALL" for r in list_rows) else []
 
     # Fetch ALL recall_reference rows for those stores in one query
     recall_by_store: dict = {}
@@ -342,7 +345,7 @@ def get_next_record(
             """,
             (record_id, agent_id, store_id),
         )
-        active_lists = _get_active_lists(cur, record_id)
+        active_lists = _get_active_lists(cur, record_id, store_id)
         contact_history = _get_contact_history(cur, record_id)
         sales_activity = _has_recent_sales_activity(cur, row["VIN"], store_id)
 
