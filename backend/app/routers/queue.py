@@ -573,7 +573,16 @@ def lookup_phone(
             (store_id, digits, digits),
         )
         row = cur.fetchone()
-    return {"record": dict(row) if row else None}
+        if not row:
+            return {"record": None}
+        record = dict(row)
+        # Check if any outbound attempt exists so the UI can label this as a callback
+        cur.execute(
+            "SELECT 1 FROM contact_log WHERE record_id = %s AND call_direction = 'outbound' LIMIT 1",
+            (record["RECORD_ID"],),
+        )
+        record["HAS_PRIOR_OUTBOUND"] = cur.fetchone() is not None
+    return {"record": record}
 
 
 class LogInboundRequest(BaseModel):
@@ -612,6 +621,18 @@ def log_inbound(
     with get_cursor() as cur:
         # If linked to a record, log against all active lists (same as outbound)
         if record_id:
+            # Determine direction: callback only if a prior outbound attempt exists
+            cur.execute(
+                """
+                SELECT 1 FROM contact_log
+                WHERE record_id = %s AND call_direction = 'outbound'
+                LIMIT 1
+                """,
+                (record_id,),
+            )
+            has_prior_outbound = cur.fetchone() is not None
+            direction = 'callback' if has_prior_outbound else 'inbound'
+
             cur.execute(
                 "SELECT list_type_id FROM record_list_membership WHERE record_id = %s AND is_active = TRUE",
                 (record_id,),
@@ -624,10 +645,10 @@ def log_inbound(
                         (record_id, agent_id, store_id, list_type_id,
                          disposition, notes, is_auto, call_direction,
                          customer_name_override, phone_override, email_override)
-                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, 'callback', %s, %s, %s)
+                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s, %s, %s, %s)
                     """,
                     (record_id, agent_id, store_id, ltid,
-                     body.disposition, body.notes,
+                     body.disposition, body.notes, direction,
                      body.customer_name, body.phone, body.email),
                 )
             # Apply suppression so record doesn't immediately re-appear in queue

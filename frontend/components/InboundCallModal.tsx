@@ -30,6 +30,7 @@ interface MatchedRecord {
   VEHICLE_MODEL: string | null;
   VIN: string | null;
   ACTIVE_LISTS: string | null;
+  HAS_PRIOR_OUTBOUND: boolean;
 }
 
 interface Props {
@@ -171,6 +172,13 @@ export default function InboundCallModal({ onClose }: Props) {
                 {linkedRecord.ACTIVE_LISTS && (
                   <p className="text-xs text-purple-500 mt-0.5">{linkedRecord.ACTIVE_LISTS}</p>
                 )}
+                <span className={`inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
+                  linkedRecord.HAS_PRIOR_OUTBOUND
+                    ? "bg-green-100 text-green-800"
+                    : "bg-gray-100 text-gray-600"
+                }`}>
+                  {linkedRecord.HAS_PRIOR_OUTBOUND ? "Outbound callback — credited to outbound" : "Inbound — no prior contact attempt"}
+                </span>
               </div>
             </div>
             <button onClick={handleUnlink} className="text-xs text-purple-400 hover:text-purple-700 shrink-0">unlink</button>
@@ -191,6 +199,13 @@ export default function InboundCallModal({ onClose }: Props) {
                 {matched.ACTIVE_LISTS && (
                   <p className="text-xs text-blue-600 mt-0.5">{matched.ACTIVE_LISTS}</p>
                 )}
+                <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
+                  matched.HAS_PRIOR_OUTBOUND
+                    ? "bg-green-100 text-green-700"
+                    : "bg-gray-100 text-gray-500"
+                }`}>
+                  {matched.HAS_PRIOR_OUTBOUND ? "Callback — will credit outbound" : "Inbound — no prior contact attempt"}
+                </span>
               </div>
               <div className="flex gap-2 shrink-0">
                 <button
