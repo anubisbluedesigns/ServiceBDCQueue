@@ -22,6 +22,7 @@ interface ContactHistory {
   disposition: string;
   notes: string;
   agent_name: string;
+  list_name?: string;
 }
 
 interface QueueRecord {
