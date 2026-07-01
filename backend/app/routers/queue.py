@@ -594,6 +594,7 @@ class LogInboundRequest(BaseModel):
     appointment_dt: Optional[str] = None
     appt_type: Optional[str] = None
     record_id: Optional[int] = None
+    direction: Optional[str] = "inbound"   # "inbound" or "outbound"
 
 
 @router.post("/log-inbound")
@@ -621,17 +622,21 @@ def log_inbound(
     with get_cursor() as cur:
         # If linked to a record, log against all active lists (same as outbound)
         if record_id:
-            # Determine direction: callback only if a prior outbound attempt exists
-            cur.execute(
-                """
-                SELECT 1 FROM contact_log
-                WHERE record_id = %s AND call_direction = 'outbound'
-                LIMIT 1
-                """,
-                (record_id,),
-            )
-            has_prior_outbound = cur.fetchone() is not None
-            direction = 'callback' if has_prior_outbound else 'inbound'
+            if body.direction == 'outbound':
+                # Agent explicitly chose outbound — honour it directly
+                direction = 'outbound'
+            else:
+                # Inbound: credit as callback only if a prior outbound attempt exists
+                cur.execute(
+                    """
+                    SELECT 1 FROM contact_log
+                    WHERE record_id = %s AND call_direction = 'outbound'
+                    LIMIT 1
+                    """,
+                    (record_id,),
+                )
+                has_prior_outbound = cur.fetchone() is not None
+                direction = 'callback' if has_prior_outbound else 'inbound'
 
             cur.execute(
                 "SELECT list_type_id FROM record_list_membership WHERE record_id = %s AND is_active = TRUE",
@@ -675,9 +680,10 @@ def log_inbound(
                     (record_id, agent_id, store_id, list_type_id,
                      disposition, notes, is_auto, call_direction,
                      customer_name_override, phone_override, email_override)
-                VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, 'inbound', %s, %s, %s)
+                VALUES (NULL, %s, %s, NULL, %s, %s, FALSE, %s, %s, %s, %s)
                 """,
                 (agent_id, store_id, body.disposition, body.notes,
+                 body.direction or 'inbound',
                  body.customer_name, body.phone, body.email),
             )
 

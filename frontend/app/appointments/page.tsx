@@ -321,7 +321,7 @@ export default function AppointmentsPage() {
         className="fixed bottom-6 right-6 flex items-center gap-2 bg-purple-600 text-white px-4 py-2.5 rounded-full shadow-lg hover:bg-purple-700 transition-colors text-sm font-medium z-40"
       >
         <Phone size={15} />
-        Log Inbound Call
+        Log Call
       </button>
 
       {showInbound && <InboundCallModal onClose={() => setShowInbound(false)} />}

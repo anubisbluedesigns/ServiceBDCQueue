@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useRef } from "react";
-import { X, Phone, User, Car, Link2 } from "lucide-react";
+import { X, Phone, Link2, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
@@ -37,26 +37,29 @@ interface Props {
   onClose: () => void;
 }
 
+type Direction = "inbound" | "outbound";
+
 export default function InboundCallModal({ onClose }: Props) {
-  const [customerName, setCustomerName] = useState("");
-  const [phone, setPhone]               = useState("");
-  const [email, setEmail]               = useState("");
-  const [disposition, setDisposition]   = useState("");
-  const [notes, setNotes]               = useState("");
-  const [apptDate, setApptDate]         = useState("");
-  const [apptTime, setApptTime]         = useState("");
-  const [apptType, setApptType]         = useState<"Express" | "Main Shop">("Main Shop");
-  const [saving, setSaving]             = useState(false);
-  const [matched, setMatched]           = useState<MatchedRecord | null>(null);
-  const [linkedRecord, setLinkedRecord] = useState<MatchedRecord | null>(null);
-  const [searching, setSearching]       = useState(false);
-  const debounceRef                     = useRef<NodeJS.Timeout | null>(null);
+  const [direction, setDirection]        = useState<Direction>("inbound");
+  const [customerName, setCustomerName]  = useState("");
+  const [phone, setPhone]                = useState("");
+  const [email, setEmail]                = useState("");
+  const [disposition, setDisposition]    = useState("");
+  const [notes, setNotes]                = useState("");
+  const [apptDate, setApptDate]          = useState("");
+  const [apptTime, setApptTime]          = useState("");
+  const [apptType, setApptType]          = useState<"Express" | "Main Shop">("Main Shop");
+  const [saving, setSaving]              = useState(false);
+  const [matched, setMatched]            = useState<MatchedRecord | null>(null);
+  const [linkedRecord, setLinkedRecord]  = useState<MatchedRecord | null>(null);
+  const [searching, setSearching]        = useState(false);
+  const debounceRef                      = useRef<NodeJS.Timeout | null>(null);
 
   const needsAppt = disposition === "Set Appointment";
 
-  // Debounce phone lookup
+  // Debounce phone lookup — runs for both directions
   useEffect(() => {
-    if (linkedRecord) return; // user already confirmed a match, don't re-search
+    if (linkedRecord) return;
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const digits = phone.replace(/\D/g, "");
     if (digits.length < 7) { setMatched(null); return; }
@@ -74,7 +77,6 @@ export default function InboundCallModal({ onClose }: Props) {
     }, 500);
   }, [phone, linkedRecord]);
 
-  // When user links a record, auto-fill name if blank
   const handleLink = (rec: MatchedRecord) => {
     setLinkedRecord(rec);
     setMatched(null);
@@ -83,7 +85,12 @@ export default function InboundCallModal({ onClose }: Props) {
     }
   };
 
-  const handleUnlink = () => {
+  const handleUnlink = () => setLinkedRecord(null);
+
+  // When switching to outbound, clear the callback attribution badge (direction is explicit)
+  const handleDirectionChange = (d: Direction) => {
+    setDirection(d);
+    setMatched(null);
     setLinkedRecord(null);
   };
 
@@ -107,8 +114,9 @@ export default function InboundCallModal({ onClose }: Props) {
         appointment_dt: apptDt,
         appt_type:      needsAppt ? apptType : undefined,
         record_id:      linkedRecord?.RECORD_ID ?? null,
+        direction,
       });
-      toast.success("Inbound call logged.");
+      toast.success("Call logged.");
       onClose();
     } catch {
       toast.error("Failed to log call.");
@@ -117,19 +125,48 @@ export default function InboundCallModal({ onClose }: Props) {
     }
   };
 
+  const isOutbound = direction === "outbound";
+
   return (
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-4">
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md flex flex-col gap-4 p-5 max-h-[90vh] overflow-y-auto">
 
+        {/* Header */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 rounded-full bg-purple-100 flex items-center justify-center">
               <Phone size={15} className="text-purple-600" />
             </div>
-            <p className="font-semibold text-gray-900">Log Inbound Call</p>
+            <p className="font-semibold text-gray-900">Log Call</p>
           </div>
           <button onClick={onClose} className="text-gray-400 hover:text-gray-600">
             <X size={18} />
+          </button>
+        </div>
+
+        {/* Direction toggle */}
+        <div className="flex rounded-lg border border-gray-200 overflow-hidden">
+          <button
+            onClick={() => handleDirectionChange("inbound")}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-sm font-medium transition-colors ${
+              !isOutbound
+                ? "bg-purple-600 text-white"
+                : "bg-white text-gray-500 hover:bg-gray-50"
+            }`}
+          >
+            <PhoneIncoming size={14} />
+            Inbound
+          </button>
+          <button
+            onClick={() => handleDirectionChange("outbound")}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 text-sm font-medium transition-colors ${
+              isOutbound
+                ? "bg-purple-600 text-white"
+                : "bg-white text-gray-500 hover:bg-gray-50"
+            }`}
+          >
+            <PhoneOutgoing size={14} />
+            Outbound
           </button>
         </div>
 
@@ -157,7 +194,7 @@ export default function InboundCallModal({ onClose }: Props) {
           </div>
         </div>
 
-        {/* Record match banner */}
+        {/* Record match / linked banner — inbound only shows attribution label */}
         {linkedRecord ? (
           <div className="bg-purple-50 border border-purple-200 rounded-xl px-3 py-2.5 flex items-start justify-between gap-2">
             <div className="flex items-start gap-2">
@@ -172,13 +209,17 @@ export default function InboundCallModal({ onClose }: Props) {
                 {linkedRecord.ACTIVE_LISTS && (
                   <p className="text-xs text-purple-500 mt-0.5">{linkedRecord.ACTIVE_LISTS}</p>
                 )}
-                <span className={`inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                  linkedRecord.HAS_PRIOR_OUTBOUND
-                    ? "bg-green-100 text-green-800"
-                    : "bg-gray-100 text-gray-600"
-                }`}>
-                  {linkedRecord.HAS_PRIOR_OUTBOUND ? "Outbound callback — credited to outbound" : "Inbound — no prior contact attempt"}
-                </span>
+                {!isOutbound && (
+                  <span className={`inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
+                    linkedRecord.HAS_PRIOR_OUTBOUND
+                      ? "bg-green-100 text-green-800"
+                      : "bg-gray-100 text-gray-600"
+                  }`}>
+                    {linkedRecord.HAS_PRIOR_OUTBOUND
+                      ? "Outbound callback — credited to outbound"
+                      : "Inbound — no prior contact attempt"}
+                  </span>
+                )}
               </div>
             </div>
             <button onClick={handleUnlink} className="text-xs text-purple-400 hover:text-purple-700 shrink-0">unlink</button>
@@ -199,13 +240,17 @@ export default function InboundCallModal({ onClose }: Props) {
                 {matched.ACTIVE_LISTS && (
                   <p className="text-xs text-blue-600 mt-0.5">{matched.ACTIVE_LISTS}</p>
                 )}
-                <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
-                  matched.HAS_PRIOR_OUTBOUND
-                    ? "bg-green-100 text-green-700"
-                    : "bg-gray-100 text-gray-500"
-                }`}>
-                  {matched.HAS_PRIOR_OUTBOUND ? "Callback — will credit outbound" : "Inbound — no prior contact attempt"}
-                </span>
+                {!isOutbound && (
+                  <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
+                    matched.HAS_PRIOR_OUTBOUND
+                      ? "bg-green-100 text-green-700"
+                      : "bg-gray-100 text-gray-500"
+                  }`}>
+                    {matched.HAS_PRIOR_OUTBOUND
+                      ? "Callback — will credit outbound"
+                      : "Inbound — no prior contact attempt"}
+                  </span>
+                )}
               </div>
               <div className="flex gap-2 shrink-0">
                 <button
