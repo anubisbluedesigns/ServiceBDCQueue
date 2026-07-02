@@ -150,7 +150,7 @@ function AgentGoalRow({ agentId, agentName, current, onSaved }: {
   };
 
   return (
-    <div className="grid grid-cols-4 gap-2 items-center py-2 border-t border-gray-100 first:border-0">
+    <div className="grid grid-cols-5 gap-2 items-center py-2 border-t border-gray-100 first:border-0">
       <p className="text-sm font-medium text-gray-800">{agentName}</p>
       {[
         { val: outbound, set: setOutbound, placeholder: "Calls" },
@@ -162,12 +162,18 @@ function AgentGoalRow({ agentId, agentName, current, onSaved }: {
           type="number"
           value={val}
           onChange={(e) => set(e.target.value)}
-          onBlur={save}
           disabled={saving}
           placeholder={placeholder}
           className="border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 w-full"
         />
       ))}
+      <button
+        onClick={save}
+        disabled={saving}
+        className="text-xs bg-blue-600 text-white rounded-md px-3 py-1.5 hover:bg-blue-700 disabled:opacity-50"
+      >
+        {saving ? "…" : "Save"}
+      </button>
     </div>
   );
 }
