@@ -499,6 +499,25 @@ def manager_dashboard(
         )
         show_row = cur.fetchone()
 
+        # Appt set/show breakdown by type this month
+        cur.execute(
+            f"""
+            SELECT
+                COALESCE(appt_type, 'Unknown')                             AS appt_type,
+                COUNT(*)                                                    AS total_set,
+                COUNT(CASE WHEN show_status = 'Showed'  THEN 1 END)        AS showed,
+                COUNT(CASE WHEN show_status = 'No-Show' THEN 1 END)        AS no_show,
+                COUNT(CASE WHEN show_status = 'Pending' THEN 1 END)        AS pending
+            FROM appointments
+            WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)
+              {'AND store_id = %s' if store_id else ''}
+            GROUP BY 1
+            ORDER BY total_set DESC
+            """,
+            params_store,
+        )
+        by_type = cur.fetchall()
+
         # Rolling 12-month trend
         cur.execute(
             f"""
@@ -593,4 +612,5 @@ def manager_dashboard(
         "rep_totals":        rep_totals,
         "agent_goals":       agent_goals,
         "all_agents":        all_agents,
+        "by_type":           [dict(r) for r in by_type],
     }

@@ -30,6 +30,14 @@ interface AgentData {
   show_rate: ShowRate;
 }
 
+interface ApptTypeRow {
+  APPT_TYPE: string;
+  TOTAL_SET: number;
+  SHOWED: number;
+  NO_SHOW: number;
+  PENDING: number;
+}
+
 interface ManagerData {
   topline: { total_calls: number; total_appts: number; active_agents: number; avg_hrs_between: number | null; dnc_today: number };
   goals: Goals;
@@ -40,6 +48,7 @@ interface ManagerData {
   trend: { MONTH: string; TOTAL_CALLS: number; APPTS_SET: number; APPTS_SHOWED: number }[];
   rep_totals: { AGENT_ID: number; AGENT_NAME: string; TOTAL_CALLS: number; TOTAL_APPTS: number; OUTBOUND_CALLS: number; INBOUND_CALLS: number; INBOUND_APPTS: number; skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number> }[];
   by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
+  by_type: ApptTypeRow[];
   agent_goals: Record<number, { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null }>;
   all_agents: { AGENT_ID: number; AGENT_NAME: string; ROLE: string }[];
 }
@@ -191,11 +200,12 @@ function GoalSetter({ storeId, current, agentGoals, allAgents, onSaved }: {
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
         <Target size={13} /> Monthly Goals — {new Date().toLocaleString("en-US", { month: "long", year: "numeric" })}
       </p>
-      <div className="grid grid-cols-4 gap-2 mb-1">
+      <div className="grid grid-cols-5 gap-2 mb-1">
         <p className="text-xs text-gray-400">Agent</p>
         <p className="text-xs text-gray-400">Outbound Calls</p>
         <p className="text-xs text-gray-400">Appts Set</p>
         <p className="text-xs text-gray-400">Appts Show</p>
+        <p className="text-xs text-gray-400"></p>
       </div>
       {bdcAgents.map((a) => (
         <AgentGoalRow
@@ -361,6 +371,34 @@ export default function DashboardPage() {
                 />
               </div>
             </div>
+
+            {/* Appt type breakdown */}
+            {managerData.by_type?.length > 0 && (
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
+                  <CheckCircle size={13} /> Appointments by Type — MTD
+                </p>
+                <div className="grid grid-cols-5 gap-2 mb-1">
+                  {["Type", "Set", "Showed", "No-Show", "Show Rate"].map((h) => (
+                    <p key={h} className="text-xs text-gray-400 font-medium">{h}</p>
+                  ))}
+                </div>
+                {managerData.by_type.map((row) => {
+                  const resolved = row.SHOWED + row.NO_SHOW;
+                  const rate = resolved > 0 ? Math.round(row.SHOWED / resolved * 100) : null;
+                  const rateColor = rate === null ? "text-gray-400" : rate >= 70 ? "text-green-600" : rate >= 50 ? "text-yellow-600" : "text-red-600";
+                  return (
+                    <div key={row.APPT_TYPE} className="grid grid-cols-5 gap-2 py-1.5 border-t border-gray-100 items-center">
+                      <p className="text-sm font-medium text-gray-800">{row.APPT_TYPE}</p>
+                      <p className="text-sm text-gray-700">{row.TOTAL_SET}</p>
+                      <p className="text-sm text-green-600 font-medium">{row.SHOWED}</p>
+                      <p className="text-sm text-red-500">{row.NO_SHOW}</p>
+                      <p className={`text-sm font-bold ${rateColor}`}>{rate !== null ? `${rate}%` : "—"}</p>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Per-rep cards */}
             {managerData.rep_totals.length > 0 && (
