@@ -679,15 +679,30 @@ def log_inbound(
                      body.disposition, body.notes, direction,
                      body.customer_name, body.phone, body.email),
                 )
-            # Apply suppression so record doesn't immediately re-appear in queue
-            SUPPRESS_DAYS = {
+            # Apply suppression respecting list config min_days, same as outbound log_call
+            SUPPRESS_FLOOR = {
                 "Set Appointment": 30, "Completed": 30,
-                "Appt Exists / Already Done": 14, "Spoke to Customer": 3,
-                "Follow Up Promised": 3, "Left Message": 1, "No Answer": 1,
-                "No Mailbox": 1, "Guest Hung Up": 1,
+                "Appt Exists / Already Done": 14,
+                "Declined Appointment": 14, "Elsewhere/Self": 14,
+                "Follow Up Promised": 3, "Spoke to Customer": 3,
+                "Left Message": 1, "No Answer": 1,
+                "No Mailbox": 1, "Guest Hung Up": 1, "Disconnected/Bad #": 1,
             }
-            days = SUPPRESS_DAYS.get(body.disposition)
-            if days:
+            floor = SUPPRESS_FLOOR.get(body.disposition, 0)
+            if floor > 0:
+                # Look up the highest min_days across all active lists for this record
+                cur.execute(
+                    """
+                    SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
+                    FROM record_list_membership rlm
+                    JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
+                    WHERE rlm.record_id = %s AND rlm.is_active = TRUE
+                    """,
+                    (record_id,),
+                )
+                cfg = cur.fetchone()
+                list_days = cfg["MAX_DAYS"] if cfg else 0
+                days = max(list_days or 0, floor)
                 cur.execute(
                     """
                     INSERT INTO auto_suppressions
