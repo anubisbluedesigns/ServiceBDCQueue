@@ -42,7 +42,16 @@ export default function AgentStatusBar() {
 
   useEffect(() => {
     if (!agent) return;
-    api.get("/dashboard/agent").then((r) => setStats(r.data)).catch(() => {});
+    const fetch = () =>
+      api.get("/dashboard/agent").then((r) => setStats(r.data)).catch(() => {});
+    fetch();
+    const interval = setInterval(fetch, 3 * 60 * 1000);
+    const onVisible = () => { if (!document.hidden) fetch(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, [agent]);
 
   if (!agent || !stats) return null;
