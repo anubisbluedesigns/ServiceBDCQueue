@@ -8,16 +8,26 @@ import { Phone, Calendar, CheckCircle, ChevronUp } from "lucide-react";
 const LS_KEY = "bdc_statusbar_open";
 
 interface AgentStats {
-  today: { outbound_calls: number; appts_set: number };
+  today: { outbound_calls: number };
   month: { agent_calls: number; agent_appts: number };
   goals: { outbound_goal: number | null; appt_set_goal: number | null; appt_show_goal: number | null };
   show_rate: { showed: number; no_show: number };
+  pace_pct: number;
   days_elapsed: number;
   days_in_month: number;
 }
 
 function Divider() {
   return <div className="w-px h-5 bg-gray-200 shrink-0" />;
+}
+
+function Chip({ value, label, color }: { value: string | number; label: string; color?: string }) {
+  return (
+    <div className="flex items-center gap-1">
+      <span className={`text-sm font-bold ${color ?? "text-gray-900"}`}>{value}</span>
+      <span className="text-xs text-gray-400">{label}</span>
+    </div>
+  );
 }
 
 export default function AgentStatusBar() {
@@ -37,28 +47,57 @@ export default function AgentStatusBar() {
 
   if (!agent || !stats) return null;
 
-  const { today, month, goals, show_rate, days_in_month } = stats;
+  const { today, month, goals, show_rate, pace_pct, days_elapsed, days_in_month } = stats;
+  const hasGoals = goals.outbound_goal || goals.appt_set_goal || goals.appt_show_goal;
 
-  const dailyCallTarget = goals.outbound_goal
+  // ── Call pace ──────────────────────────────────────────────────────────
+  // How many calls should have been made by today vs. how many actually have been.
+  const callsExpected = goals.outbound_goal != null
+    ? Math.round(goals.outbound_goal * (pace_pct / 100))
+    : null;
+  const callsBehind = callsExpected != null
+    ? Math.max(0, callsExpected - month.agent_calls)
+    : null;
+  const callsAhead = callsExpected != null && callsBehind === 0
+    ? Math.max(0, month.agent_calls - callsExpected)
+    : null;
+
+  // Daily call target — how many calls per day needed to hit monthly goal
+  const dailyCallTarget = goals.outbound_goal != null
     ? Math.round(goals.outbound_goal / days_in_month)
     : null;
-  const callsToGo = dailyCallTarget !== null
-    ? Math.max(0, dailyCallTarget - today.outbound_calls)
-    : null;
 
-  const apptsToGoal = goals.appt_set_goal !== null
+  // ── Appt pace ─────────────────────────────────────────────────────────
+  // How many appts should have been set by today vs. actuals.
+  const apptsExpected = goals.appt_set_goal != null
+    ? Math.round(goals.appt_set_goal * (pace_pct / 100))
+    : null;
+  const apptsBehind = apptsExpected != null
+    ? Math.max(0, apptsExpected - month.agent_appts)
+    : null;
+  const apptsToGoal = goals.appt_set_goal != null
     ? Math.max(0, goals.appt_set_goal - month.agent_appts)
     : null;
 
+  // Daily appt target
+  const dailyApptTarget = goals.appt_set_goal != null
+    ? (goals.appt_set_goal / days_in_month).toFixed(1)
+    : null;
+
+  // ── Show rate ──────────────────────────────────────────────────────────
   const resolved = show_rate.showed + show_rate.no_show;
-  const showPct = resolved > 0 ? Math.round((show_rate.showed / resolved) * 100) : null;
-  const showsToGoal = goals.appt_show_goal !== null
+  const showPct  = resolved > 0 ? Math.round((show_rate.showed / resolved) * 100) : null;
+  const showsToGoal = goals.appt_show_goal != null
     ? Math.max(0, goals.appt_show_goal - show_rate.showed)
     : null;
 
-  const callPacePct = dailyCallTarget ? (today.outbound_calls / dailyCallTarget) * 100 : 100;
+  // ── Strip color: based on monthly call pace ────────────────────────────
+  const callPaceRatio = callsExpected ? month.agent_calls / callsExpected : 1;
   const stripColor =
-    callPacePct >= 90 ? "bg-green-500" : callPacePct >= 60 ? "bg-yellow-400" : "bg-red-500";
+    !hasGoals         ? "bg-blue-400" :
+    callPaceRatio >= 0.95 ? "bg-green-500" :
+    callPaceRatio >= 0.70 ? "bg-yellow-400" :
+                            "bg-red-500";
 
   const toggle = () => {
     setOpen((prev) => {
@@ -82,67 +121,85 @@ export default function AgentStatusBar() {
     <div className="bg-white border-b border-gray-200 px-4 py-2">
       <div className="max-w-4xl mx-auto flex items-center gap-3 flex-wrap">
 
-        {/* Calls today */}
-        <div className="flex items-center gap-1.5">
-          <Phone size={13} className="text-blue-500 shrink-0" />
-          <span className="text-sm font-bold text-gray-900">{today.outbound_calls}</span>
-          <span className="text-xs text-gray-400">calls today</span>
-        </div>
+        {/* ── Calls ── */}
+        <Chip value={today.outbound_calls} label="calls today" color="text-blue-600" />
 
-        {/* Min calls to go */}
-        {callsToGo !== null && (
+        {dailyCallTarget != null && (
+          <span className="text-xs text-gray-400">/ {dailyCallTarget} target</span>
+        )}
+
+        {callsExpected != null && (
           <>
             <Divider />
-            <div className="flex items-center gap-1.5">
-              <span className={`text-sm font-bold ${callsToGo === 0 ? "text-green-600" : "text-orange-500"}`}>
-                {callsToGo === 0 ? "✓" : callsToGo}
-              </span>
-              <span className="text-xs text-gray-400">
-                {callsToGo === 0 ? "daily target hit" : "min calls to go"}
-              </span>
+            <div className="flex items-center gap-1">
+              <span className="text-xs text-gray-400">MTD:</span>
+              <span className="text-sm font-bold text-gray-900">{month.agent_calls}</span>
+              {callsBehind != null && callsBehind > 0 && (
+                <span className="text-xs font-semibold text-red-500">— {callsBehind} behind pace</span>
+              )}
+              {callsAhead != null && callsAhead > 0 && (
+                <span className="text-xs font-semibold text-green-600">— {callsAhead} ahead</span>
+              )}
+              {callsBehind === 0 && callsAhead === 0 && (
+                <span className="text-xs text-green-600">— on pace</span>
+              )}
+              {goals.outbound_goal != null && (
+                <span className="text-xs text-gray-400">/ {goals.outbound_goal} goal</span>
+              )}
             </div>
           </>
         )}
 
+        {/* ── Appts ── */}
         <Divider />
-
-        {/* Appts set */}
         <div className="flex items-center gap-1.5">
           <Calendar size={13} className="text-green-500 shrink-0" />
           <span className="text-sm font-bold text-gray-900">{month.agent_appts}</span>
           <span className="text-xs text-gray-400">appts set</span>
-          {apptsToGoal !== null && (
+          {dailyApptTarget != null && (
+            <span className="text-xs text-gray-400">· {dailyApptTarget}/day needed</span>
+          )}
+          {apptsBehind != null && apptsBehind > 0 && (
+            <span className="text-xs font-semibold text-red-500">· {apptsBehind} behind pace</span>
+          )}
+          {apptsToGoal != null && (
             <span className={`text-xs font-medium ${apptsToGoal === 0 ? "text-green-600" : "text-gray-500"}`}>
               · {apptsToGoal === 0 ? "goal reached" : `${apptsToGoal} to goal`}
             </span>
           )}
         </div>
 
+        {/* ── Shows ── */}
         <Divider />
-
-        {/* Shows */}
         <div className="flex items-center gap-1.5">
           <CheckCircle size={13} className="text-purple-500 shrink-0" />
           <span className="text-sm font-bold text-gray-900">{show_rate.showed}</span>
           <span className="text-xs text-gray-400">shown</span>
-          {showsToGoal !== null && (
+          {showsToGoal != null && (
             <span className={`text-xs font-medium ${showsToGoal === 0 ? "text-green-600" : "text-gray-500"}`}>
               · {showsToGoal === 0 ? "goal reached" : `${showsToGoal} to go`}
             </span>
           )}
-          {showPct !== null && (
+          {showPct != null && (
             <span className={`text-xs font-bold ml-0.5 ${showPct >= 70 ? "text-green-600" : showPct >= 50 ? "text-yellow-600" : "text-red-600"}`}>
               · {showPct}%
             </span>
           )}
         </div>
 
-        {/* Collapse toggle */}
+        {/* Collapse */}
         <button onClick={toggle} className="ml-auto text-gray-300 hover:text-gray-500 shrink-0" title="Collapse">
           <ChevronUp size={15} />
         </button>
 
       </div>
+
+      {/* No goals set hint */}
+      {!hasGoals && (
+        <p className="max-w-4xl mx-auto text-xs text-gray-400 mt-0.5">
+          Ask a manager to set your monthly goals to see pace tracking.
+        </p>
+      )}
     </div>
   );
 }
