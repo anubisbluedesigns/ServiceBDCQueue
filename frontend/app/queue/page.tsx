@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload, CalendarCheck } from "lucide-react";
 import InboundCallModal from "@/components/InboundCallModal";
+import AgentStatusBar from "@/components/AgentStatusBar";
 import StoreSwitcher from "@/components/StoreSwitcher";
 
 interface ListType {
@@ -223,6 +224,8 @@ export default function QueuePage() {
           </button>
         </div>
       </header>
+
+      <AgentStatusBar />
 
       <div className="max-w-2xl mx-auto px-4 py-6 flex flex-col gap-4">
 

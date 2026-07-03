@@ -7,6 +7,7 @@ import api from "@/lib/api";
 import toast from "react-hot-toast";
 import { ArrowLeft, CheckCircle, XCircle, Clock, Phone } from "lucide-react";
 import InboundCallModal from "@/components/InboundCallModal";
+import AgentStatusBar from "@/components/AgentStatusBar";
 import StoreSwitcher from "@/components/StoreSwitcher";
 
 interface Appointment {
@@ -178,6 +179,8 @@ export default function AppointmentsPage() {
         <span className="font-bold text-gray-900">Appointments</span>
         <StoreSwitcher />
       </header>
+
+      <AgentStatusBar />
 
       <div className="max-w-4xl mx-auto px-4 py-6 flex flex-col gap-5">
 

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 from typing import Optional
+from datetime import date, timedelta
 from ..core.db import get_cursor
 from ..core.auth import require_agent, require_manager
 
@@ -282,23 +283,30 @@ def agent_dashboard(
 
 @router.get("/manager")
 def manager_dashboard(
-    store_id: Optional[int] = Query(None, description="Filter by store. Omit for both stores."),
-    agent: dict  = Depends(require_manager),
+    store_id:  Optional[int] = Query(None, description="Filter by store. Omit for both stores."),
+    date_from: Optional[str] = Query(None, description="YYYY-MM-DD start of range (default: first of current month)"),
+    date_to:   Optional[str] = Query(None, description="YYYY-MM-DD end of range (default: today)"),
+    agent: dict = Depends(require_manager),
 ):
     """
     Manager view: per-list and per-rep breakdowns with alert logic.
     BDC manager can pass store_id=None to see both stores combined.
     Store lead must always see their own store only.
     """
-    # Store leads are locked to their own store
     if agent["role"] == "lead":
         store_id = agent["store_id"]
 
-    store_filter     = "AND cl.store_id = %s" if store_id else ""
-    store_filter_bare = "AND store_id = %s" if store_id else ""
-    store_filter_r   = "AND r.store_id  = %s" if store_id else ""
-    store_filter_ltc = "AND ltc.store_id = %s" if store_id else ""
-    params_store     = (store_id,) if store_id else ()
+    today = date.today()
+    d_from = date.fromisoformat(date_from) if date_from else today.replace(day=1)
+    d_to   = date.fromisoformat(date_to)   if date_to   else today
+    # For pace calculation: only meaningful when range ends today
+    is_current_month = (d_from == today.replace(day=1) and d_to == today)
+
+    store_filter      = "AND cl.store_id = %s" if store_id else ""
+    store_filter_bare = "AND store_id = %s"    if store_id else ""
+    store_filter_r    = "AND r.store_id  = %s" if store_id else ""
+    store_filter_ltc  = "AND ltc.store_id = %s" if store_id else ""
+    params_store      = (store_id,) if store_id else ()
 
     with get_cursor() as cur:
 
@@ -311,14 +319,14 @@ def manager_dashboard(
                 COUNT(DISTINCT agent_id)                                        AS active_agents
             FROM contact_log
             WHERE is_auto          = FALSE
-              AND logged_at::DATE  = CURRENT_DATE
+              AND logged_at::DATE BETWEEN %s AND %s
               {store_filter_bare}
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         topline = cur.fetchone()
 
-        # Avg hours between attempts (all VINs, last 30 days)
+        # Avg hours between calls on any record within the selected range
         cur.execute(
             f"""
             WITH attempts AS (
@@ -328,32 +336,32 @@ def manager_dashboard(
                        ) AS prev
                 FROM contact_log
                 WHERE is_auto = FALSE
-                  AND logged_at >= DATEADD('day', -30, CURRENT_DATE)
+                  AND logged_at::DATE BETWEEN %s AND %s
                   {store_filter_bare}
             )
-            SELECT ROUND(AVG(DATEDIFF('hour', prev, logged_at)), 1) AS avg_hrs
+            SELECT ROUND(AVG(DATEDIFF('minute', prev, logged_at)) / 60.0, 1) AS avg_hrs
             FROM   attempts
             WHERE  prev IS NOT NULL
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         avg_hrs = cur.fetchone()
 
-        # DNC added today
+        # DNC added in range
         cur.execute(
             f"""
             SELECT
-                COUNT(*)                                                  AS total_dnc,
+                COUNT(*)                                                    AS total_dnc,
                 COUNT(CASE WHEN reason ILIKE '%%moved%%'       THEN 1 END) AS moved,
                 COUNT(CASE WHEN reason ILIKE '%%longer%%'      THEN 1 END) AS no_longer_owns,
                 COUNT(CASE WHEN reason NOT ILIKE '%%moved%%'
                             AND reason NOT ILIKE '%%longer%%'  THEN 1 END) AS other_dnc
             FROM dnc
-            WHERE is_active     = TRUE
-              AND added_at::DATE = CURRENT_DATE
+            WHERE is_active          = TRUE
+              AND added_at::DATE BETWEEN %s AND %s
               {'AND store_id = %s' if store_id else ''}
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         dnc_today = cur.fetchone()
 
@@ -367,18 +375,18 @@ def manager_dashboard(
                 ltc.priority_order,
                 -- Total active records
                 COUNT(DISTINCT r.record_id)                                     AS total_records,
-                -- Contacted today (unique VINs)
+                -- Contacted in range (unique VINs)
                 COUNT(DISTINCT CASE
-                    WHEN cl.logged_at::DATE = CURRENT_DATE AND cl.is_auto = FALSE
+                    WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
                     THEN cl.record_id END)                                       AS contacted_today,
-                -- Total calls today
+                -- Total calls in range
                 COUNT(DISTINCT CASE
-                    WHEN cl.logged_at::DATE = CURRENT_DATE AND cl.is_auto = FALSE
+                    WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
                     THEN cl.log_id END)                                          AS calls_today,
-                -- Appts today
+                -- Appts in range
                 COUNT(DISTINCT CASE
                     WHEN cl.disposition = 'Set Appointment'
-                     AND cl.logged_at::DATE = CURRENT_DATE
+                     AND cl.logged_at::DATE BETWEEN %s AND %s
                     THEN cl.log_id END)                                          AS appts_today
             FROM list_type_config ltc
             LEFT JOIN record_list_membership rlm
@@ -393,7 +401,7 @@ def manager_dashboard(
             GROUP BY 1, 2, 3, 4
             ORDER BY ltc.priority_order
             """,
-            params_store + params_store + params_store,
+            (d_from, d_to, d_from, d_to, d_from, d_to) + params_store + params_store + params_store,
         )
         by_list = cur.fetchall()
 
@@ -413,16 +421,16 @@ def manager_dashboard(
             JOIN agents a            ON cl.agent_id    = a.agent_id
             JOIN list_type_config ltc ON cl.list_type_id = ltc.list_type_id
             WHERE cl.is_auto         = FALSE
-              AND cl.logged_at::DATE = CURRENT_DATE
+              AND cl.logged_at::DATE BETWEEN %s AND %s
               {store_filter}
             GROUP BY 1, 2, 3, 4, 5
             ORDER BY cl.agent_id, calls DESC
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         rep_list_breakdown = cur.fetchall()
 
-        # Per-rep totals today (for by-rep card headers)
+        # Per-rep totals for range
         cur.execute(
             f"""
             SELECT
@@ -433,16 +441,17 @@ def manager_dashboard(
                 COUNT(CASE WHEN cl.call_direction = 'outbound'           THEN 1 END) AS outbound_calls,
                 COUNT(CASE WHEN cl.call_direction = 'inbound'            THEN 1 END) AS inbound_calls,
                 COUNT(CASE WHEN cl.call_direction = 'inbound'
-                            AND cl.disposition   = 'Set Appointment'     THEN 1 END) AS inbound_appts
+                            AND cl.disposition   = 'Set Appointment'     THEN 1 END) AS inbound_appts,
+                COUNT(CASE WHEN cl.call_direction = 'callback'           THEN 1 END) AS callback_calls
             FROM contact_log cl
             JOIN agents a ON cl.agent_id = a.agent_id
             WHERE cl.is_auto         = FALSE
-              AND cl.logged_at::DATE = CURRENT_DATE
+              AND cl.logged_at::DATE BETWEEN %s AND %s
               {store_filter}
             GROUP BY 1, 2
             ORDER BY total_calls DESC
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         rep_totals = cur.fetchall()
 
@@ -484,7 +493,7 @@ def manager_dashboard(
         )
         goals_row = cur.fetchone()
 
-        # Show rate this month
+        # Show rate for range
         cur.execute(
             f"""
             SELECT
@@ -492,14 +501,14 @@ def manager_dashboard(
                 COUNT(CASE WHEN show_status = 'No-Show' THEN 1 END) AS no_show,
                 COUNT(CASE WHEN show_status = 'Pending' THEN 1 END) AS pending
             FROM appointments
-            WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)
+            WHERE created_at::DATE BETWEEN %s AND %s
               {'AND store_id = %s' if store_id else ''}
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         show_row = cur.fetchone()
 
-        # Appt set/show breakdown by type this month
+        # Appt set/show breakdown by type for range
         cur.execute(
             f"""
             SELECT
@@ -509,12 +518,12 @@ def manager_dashboard(
                 COUNT(CASE WHEN show_status = 'No-Show' THEN 1 END)        AS no_show,
                 COUNT(CASE WHEN show_status = 'Pending' THEN 1 END)        AS pending
             FROM appointments
-            WHERE created_at >= DATE_TRUNC('month', CURRENT_DATE)
+            WHERE created_at::DATE BETWEEN %s AND %s
               {'AND store_id = %s' if store_id else ''}
             GROUP BY 1
             ORDER BY total_set DESC
             """,
-            params_store,
+            (d_from, d_to) + params_store,
         )
         by_type = cur.fetchall()
 
@@ -581,9 +590,12 @@ def manager_dashboard(
 
     days_elapsed  = pace_row["DAYS_ELAPSED"]
     days_in_month = pace_row["DAYS_IN_MONTH"]
-    pace_pct      = round(days_elapsed / days_in_month * 100, 1) if days_in_month else 0
+    pace_pct      = round(days_elapsed / days_in_month * 100, 1) if (days_in_month and is_current_month) else None
 
     return {
+        "date_from":        d_from.isoformat(),
+        "date_to":          d_to.isoformat(),
+        "is_current_month": is_current_month,
         "topline": {
             "total_calls":     topline["TOTAL_CALLS"],
             "total_appts":     topline["TOTAL_APPTS"],
@@ -613,4 +625,85 @@ def manager_dashboard(
         "agent_goals":       agent_goals,
         "all_agents":        all_agents,
         "by_type":           [dict(r) for r in by_type],
+    }
+
+
+# ── Rep detail drill-down ──────────────────────────────────────────────────
+
+@router.get("/rep/{rep_agent_id}")
+def rep_detail(
+    rep_agent_id: int,
+    date_from: Optional[str] = Query(None),
+    date_to:   Optional[str] = Query(None),
+    agent: dict = Depends(require_manager),
+):
+    """Drill-down stats for a single rep, used by manager rep card expansion."""
+    store_id = agent["store_id"]
+    today = date.today()
+    d_from = date.fromisoformat(date_from) if date_from else today.replace(day=1)
+    d_to   = date.fromisoformat(date_to)   if date_to   else today
+
+    with get_cursor() as cur:
+        # Disposition breakdown
+        cur.execute(
+            """
+            SELECT disposition, COUNT(*) AS cnt
+            FROM contact_log
+            WHERE agent_id     = %s
+              AND store_id     = %s
+              AND is_auto      = FALSE
+              AND logged_at::DATE BETWEEN %s AND %s
+            GROUP BY 1
+            ORDER BY cnt DESC
+            """,
+            (rep_agent_id, store_id, d_from, d_to),
+        )
+        dispositions = cur.fetchall()
+
+        # Appts by type + show status
+        cur.execute(
+            """
+            SELECT
+                COALESCE(a.appt_type, 'Unknown')                  AS appt_type,
+                COUNT(*)                                           AS total_set,
+                COUNT(CASE WHEN a.show_status = 'Showed'  THEN 1 END) AS showed,
+                COUNT(CASE WHEN a.show_status = 'No-Show' THEN 1 END) AS no_show,
+                COUNT(CASE WHEN a.show_status = 'Pending' THEN 1 END) AS pending
+            FROM appointments a
+            JOIN contact_log cl ON a.log_id = cl.log_id
+            WHERE cl.agent_id      = %s
+              AND cl.store_id      = %s
+              AND a.created_at::DATE BETWEEN %s AND %s
+            GROUP BY 1
+            ORDER BY total_set DESC
+            """,
+            (rep_agent_id, store_id, d_from, d_to),
+        )
+        appts_by_type = cur.fetchall()
+
+        # Hourly call distribution (hour of day, in agent's timezone — stored as UTC)
+        cur.execute(
+            """
+            SELECT
+                HOUR(logged_at)  AS hour_of_day,
+                COUNT(*)         AS calls
+            FROM contact_log
+            WHERE agent_id     = %s
+              AND store_id     = %s
+              AND is_auto      = FALSE
+              AND logged_at::DATE BETWEEN %s AND %s
+            GROUP BY 1
+            ORDER BY 1
+            """,
+            (rep_agent_id, store_id, d_from, d_to),
+        )
+        hourly = cur.fetchall()
+
+    return {
+        "agent_id":     rep_agent_id,
+        "date_from":    d_from.isoformat(),
+        "date_to":      d_to.isoformat(),
+        "dispositions": [dict(r) for r in dispositions],
+        "appts_by_type": [dict(r) for r in appts_by_type],
+        "hourly":       [dict(r) for r in hourly],
     }
