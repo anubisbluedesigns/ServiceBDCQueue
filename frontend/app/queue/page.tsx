@@ -263,42 +263,43 @@ export default function QueuePage() {
 
         {!fetching && record && (
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
-            {/* Badges */}
-            <div className="flex items-center gap-2 px-4 pt-4 flex-wrap">
+
+            {/* List membership bar */}
+            <div className="flex items-center gap-1.5 px-4 pt-4 flex-wrap">
+              {record.active_lists?.map((l: any) => {
+                const name: string = l.list_name ?? l.list_code ?? "";
+                const n = name.toLowerCase();
+                const isWorking = l.list_type_id === selectedList;
+                // Color keyed to list type
+                const color =
+                  n.includes("overdue")      ? "bg-red-600 text-white" :
+                  n.includes("at risk")      ? "bg-orange-500 text-white" :
+                  n.includes("service due")  ? "bg-yellow-400 text-gray-900" :
+                  l.list_code === "RECALL"   ? "bg-amber-500 text-white" :
+                  n.includes("fmc")          ? "bg-blue-600 text-white" :
+                                               "bg-gray-500 text-white";
+                return (
+                  <span
+                    key={l.list_type_id}
+                    className={`px-2.5 py-1 rounded text-xs font-semibold ${color} ${
+                      isWorking ? "ring-2 ring-offset-1 ring-gray-700" : "opacity-80"
+                    }`}
+                  >
+                    {name}{isWorking ? " ✓" : ""}
+                  </span>
+                );
+              })}
+              {/* Status badges */}
               {record.is_spanish && (
-                <span className="bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-0.5 rounded-full">
+                <span className="bg-yellow-100 text-yellow-800 text-xs font-semibold px-2 py-1 rounded">
                   🇲🇽 Spanish
                 </span>
               )}
               {record.has_sales_activity && (
-                <span className="bg-green-100 text-green-800 text-xs font-semibold px-2 py-0.5 rounded-full">
+                <span className="bg-green-100 text-green-800 text-xs font-semibold px-2 py-1 rounded">
                   Recent Purchase
                 </span>
               )}
-              {record.active_lists?.filter((l: any, i: number, arr: any[]) => {
-                const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
-                return arr.findIndex((x: any) => (typeof x === "string" ? x : x.list_name ?? x.list_code ?? String(x)) === label) === i;
-              }).map((l: any) => {
-                const label = typeof l === "string" ? l : l.list_name ?? l.list_code ?? String(l);
-                const osrCategory = l.list_code === "OSR" && l.list_specific_data?.customer_type;
-                const osrColor = osrCategory === "Overdue"
-                  ? "bg-red-100 text-red-800"
-                  : osrCategory === "At Risk"
-                  ? "bg-orange-100 text-orange-800"
-                  : osrCategory === "Service Due"
-                  ? "bg-yellow-100 text-yellow-800"
-                  : null;
-                return (
-                  <span key={label} className="bg-blue-100 text-blue-800 text-xs font-medium px-2 py-0.5 rounded-full">
-                    {label}
-                    {osrColor && osrCategory && (
-                      <span className={`ml-1 px-1.5 py-0.5 rounded-full text-xs font-semibold ${osrColor}`}>
-                        {osrCategory}
-                      </span>
-                    )}
-                  </span>
-                );
-              })}
               <span className="ml-auto text-xs text-gray-400">
                 {record.queue_position} of {record.queue_total}
               </span>

@@ -508,38 +508,45 @@ def log_call(
         else:
             # Per-disposition floor: minimum days regardless of list config
             DISPOSITION_FLOOR = {
-                "Set Appointment":          30,
-                "Completed":                30,
+                "Set Appointment":            30,
+                "Completed":                  30,
                 "Appt Exists / Already Done": 14,
-                "Declined Appointment":     14,
-                "Elsewhere/Self":           14,
-                "Follow Up Promised":        3,
-                "Spoke to Customer":         3,
-                "Left Message":              1,
-                "No Answer":                 1,
-                "No Mailbox":                1,
-                "Guest Hung Up":             1,
-                "Disconnected/Bad #":        1,
+                "Declined Appointment":       14,
+                "Elsewhere/Self":             14,
+                "Follow Up Promised":          3,
+                "Spoke to Customer":           3,
+                "Left Message":                1,
+                "No Answer":                   1,
+                "No Mailbox":                  1,
+                "Guest Hung Up":               1,
+                "Disconnected/Bad #":          1,
             }
             floor = DISPOSITION_FLOOR.get(body.disposition, 0)
 
+            # Use MAX min_days across ALL active lists this record belongs to
+            # so one call satisfies the strictest suppression rule across all lists.
             cur.execute(
-                "SELECT min_days_between_calls FROM list_type_config WHERE list_type_id = %s",
-                (body.list_type_id,),
+                """
+                SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
+                FROM record_list_membership rlm
+                JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
+                WHERE rlm.record_id = %s AND rlm.is_active = TRUE
+                """,
+                (body.record_id,),
             )
-            config = cur.fetchone()
-            if config:
-                days = max(config["MIN_DAYS_BETWEEN_CALLS"] or 0, floor)
-                if days < 1:
-                    days = 1  # always suppress at minimum 1 day after any contact
-                _suppress_record(
-                    cur, body.record_id, store_id,
-                    "call_interval", "queue_rule", days=days,
-                )
-                cur.execute(
-                    f"SELECT DATEADD('day', {days}, CURRENT_DATE)::VARCHAR AS next_date"
-                )
-                next_available = cur.fetchone()["NEXT_DATE"]
+            cfg = cur.fetchone()
+            list_days = cfg["MAX_DAYS"] if cfg else 0
+            days = max(list_days or 0, floor)
+            if days < 1:
+                days = 1  # always suppress at minimum 1 day after any contact
+            _suppress_record(
+                cur, body.record_id, store_id,
+                "call_interval", "queue_rule", days=days,
+            )
+            cur.execute(
+                f"SELECT DATEADD('day', {days}, CURRENT_DATE)::VARCHAR AS next_date"
+            )
+            next_available = cur.fetchone()["NEXT_DATE"]
 
         # Release queue claim so record moves on appropriately
         cur.execute(
