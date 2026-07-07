@@ -73,7 +73,7 @@ def list_appointments(
                 a.created_at::VARCHAR          AS created_at,
                 a.marked_at::VARCHAR           AS marked_at,
                 COALESCE(r.customer_first, cl.customer_name_override)  AS customer_first,
-                COALESCE(r.customer_last,  '')                          AS customer_last,
+                COALESCE(r.customer_last,  CASE WHEN r.record_id IS NULL THEN NULL ELSE '' END) AS customer_last,
                 COALESCE(r.phone_primary,  cl.phone_override)           AS phone_primary,
                 r.phone_cell,
                 r.vin,
