@@ -666,7 +666,7 @@ def log_inbound(
                     (record_id,),
                 )
                 has_prior_outbound = cur.fetchone() is not None
-                direction = 'callback' if has_prior_outbound else 'inbound'
+                direction = 'outbound' if has_prior_outbound else 'inbound'
 
             cur.execute(
                 "SELECT list_type_id FROM record_list_membership WHERE record_id = %s AND is_active = TRUE",
