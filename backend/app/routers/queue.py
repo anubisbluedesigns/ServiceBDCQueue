@@ -714,9 +714,9 @@ def log_inbound(
                     """
                     INSERT INTO auto_suppressions
                         (record_id, store_id, reason, suppressed_until, source, is_active)
-                    VALUES (%s, %s, %s, DATEADD('day', %s, CURRENT_DATE), 'agent_disposition', TRUE)
+                    VALUES (%s, %s, 'call_interval', DATEADD('day', %s, CURRENT_DATE), 'agent_disposition', TRUE)
                     """,
-                    (record_id, store_id, body.disposition, days),
+                    (record_id, store_id, days),
                 )
         else:
             cur.execute(

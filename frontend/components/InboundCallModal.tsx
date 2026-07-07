@@ -118,8 +118,9 @@ export default function InboundCallModal({ onClose }: Props) {
       });
       toast.success("Call logged.");
       onClose();
-    } catch {
-      toast.error("Failed to log call.");
+    } catch (err: any) {
+      const detail = err?.response?.data?.detail;
+      toast.error(detail ? `Error: ${detail}` : "Failed to log call.");
     } finally {
       setSaving(false);
     }
