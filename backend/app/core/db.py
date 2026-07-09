@@ -9,7 +9,10 @@ from cryptography.hazmat.primitives.serialization import (
 from contextlib import contextmanager
 from typing import Generator
 import threading
+import time
 from .config import get_settings
+
+_CONNECTION_MAX_AGE = 4 * 60 * 60  # recycle connections after 4 hours
 
 settings = get_settings()
 
@@ -39,15 +42,27 @@ def _new_connection() -> SnowflakeConnection:
         schema=settings.snowflake_schema,
         warehouse=settings.snowflake_warehouse,
         role=settings.snowflake_role,
-        session_parameters={"QUERY_TAG": "service_bdc_api"},
+        client_prefetch_threads=1,
+        session_parameters={
+            "QUERY_TAG": "service_bdc_api",
+            "CLIENT_RESULT_CHUNK_SIZE": 1,   # min chunk size (MB) — reduces buffered result memory
+            "RESULT_CACHE_ENABLED": "FALSE",  # don't cache results in the session
+        },
     )
 
 
 def get_connection() -> SnowflakeConnection:
-    """Get a Snowflake connection, reusing thread-local connection if alive."""
+    """Get a Snowflake connection, reusing thread-local connection if alive and not too old."""
     conn = getattr(_local, "conn", None)
-    if conn is None or conn.is_closed():
+    born = getattr(_local, "conn_born", 0)
+    if conn is None or conn.is_closed() or (time.time() - born) > _CONNECTION_MAX_AGE:
+        if conn and not conn.is_closed():
+            try:
+                conn.close()
+            except Exception:
+                pass
         _local.conn = _new_connection()
+        _local.conn_born = time.time()
     return _local.conn
 
 
