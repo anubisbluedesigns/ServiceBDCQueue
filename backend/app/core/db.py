@@ -42,11 +42,9 @@ def _new_connection() -> SnowflakeConnection:
         schema=settings.snowflake_schema,
         warehouse=settings.snowflake_warehouse,
         role=settings.snowflake_role,
-        client_prefetch_threads=1,
         session_parameters={
             "QUERY_TAG": "service_bdc_api",
-            "CLIENT_RESULT_CHUNK_SIZE": 1,   # min chunk size (MB) — reduces buffered result memory
-            "RESULT_CACHE_ENABLED": "FALSE",  # don't cache results in the session
+            "RESULT_CACHE_ENABLED": "FALSE",
         },
     )
 
