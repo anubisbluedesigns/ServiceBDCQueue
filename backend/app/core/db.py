@@ -12,7 +12,7 @@ import threading
 import time
 from .config import get_settings
 
-_CONNECTION_MAX_AGE = 4 * 60 * 60  # recycle connections after 4 hours
+_CONNECTION_MAX_AGE = 60 * 60  # recycle connections after 1 hour
 
 settings = get_settings()
 
