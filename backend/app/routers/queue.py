@@ -470,6 +470,20 @@ def log_call(
         )
         log_id = cur.fetchone()["LOG_ID"]
 
+        # Terminal dispositions: deactivate this list membership so the record
+        # doesn't resurface until the next upload cycle.
+        TERMINAL_DISPOSITIONS = {"Completed", "Appt Exists / Already Done", "Set Appointment"}
+        if body.disposition in TERMINAL_DISPOSITIONS:
+            cur.execute(
+                """
+                UPDATE record_list_membership
+                SET    is_active = FALSE
+                WHERE  record_id    = %s
+                  AND  list_type_id = %s
+                """,
+                (body.record_id, body.list_type_id),
+            )
+
         # Create appointment record if disposition is Set Appointment
         if body.disposition == "Set Appointment" and body.appointment_dt:
             cur.execute(
