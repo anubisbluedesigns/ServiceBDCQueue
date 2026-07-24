@@ -332,19 +332,36 @@ def get_next_record(
 
         record_id = row["RECORD_ID"]
 
-        # Claim this record so other agents skip it (expires in 10 min)
-        # Merge so re-fetching the same record refreshes the claim
-        cur.execute(
-            """
-            MERGE INTO queue_claims AS tgt
-            USING (SELECT %s AS record_id, %s AS agent_id, %s AS store_id) AS src
-            ON tgt.record_id = src.record_id
-            WHEN MATCHED THEN UPDATE SET agent_id = src.agent_id, claimed_at = CURRENT_TIMESTAMP
-            WHEN NOT MATCHED THEN INSERT (record_id, agent_id, store_id)
-            VALUES (src.record_id, src.agent_id, src.store_id)
-            """,
-            (record_id, agent_id, store_id),
-        )
+        # Claim this record atomically. INSERT fails on duplicate (unique constraint
+        # on record_id) if another agent claimed the same record in the same instant.
+        # On collision, refresh the claim timestamp if we already own it; otherwise
+        # raise 409 so the frontend retries immediately.
+        try:
+            cur.execute(
+                """
+                INSERT INTO queue_claims (record_id, agent_id, store_id)
+                VALUES (%s, %s, %s)
+                """,
+                (record_id, agent_id, store_id),
+            )
+        except Exception:
+            # Check if we already own this claim (same agent re-fetching)
+            cur.execute(
+                "SELECT agent_id FROM queue_claims WHERE record_id = %s",
+                (record_id,),
+            )
+            existing = cur.fetchone()
+            if existing and existing["AGENT_ID"] == int(agent_id):
+                # Refresh our own claim timestamp
+                cur.execute(
+                    "UPDATE queue_claims SET claimed_at = CURRENT_TIMESTAMP WHERE record_id = %s",
+                    (record_id,),
+                )
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Record just claimed by another agent — fetching next",
+                )
         active_lists = _get_active_lists(cur, record_id, store_id)
         contact_history = _get_contact_history(cur, record_id)
         sales_activity = _has_recent_sales_activity(cur, row["VIN"], store_id)
