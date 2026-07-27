@@ -489,6 +489,8 @@ def log_call(
 
         # Terminal dispositions: deactivate this list membership so the record
         # doesn't resurface until the next upload cycle.
+        # No separate auto_suppression needed — is_active=FALSE is the gate,
+        # and a suppression would survive re-uploads and block the whole list.
         TERMINAL_DISPOSITIONS = {"Completed", "Appt Exists / Already Done", "Set Appointment"}
         if body.disposition in TERMINAL_DISPOSITIONS:
             cur.execute(
@@ -535,6 +537,9 @@ def log_call(
         elif body.disposition == "Skipped":
             # Suppress for 1 day so record returns tomorrow
             _suppress_record(cur, body.record_id, store_id, "call_interval", "queue_rule", days=1)
+
+        elif body.disposition in TERMINAL_DISPOSITIONS:
+            pass  # membership deactivated above; no suppression row needed
 
         else:
             # Per-disposition floor: minimum days regardless of list config

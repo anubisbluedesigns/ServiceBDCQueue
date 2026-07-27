@@ -671,6 +671,18 @@ async def upload_confirm(
                 VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE, src.list_specific_data)
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
+            # Clear non-permanent suppressions for re-uploaded records so they
+            # return to queue immediately even if previously marked terminal.
+            cur.execute("""
+                DELETE FROM auto_suppressions
+                WHERE store_id = %s
+                  AND reason NOT IN ('dnc', 'moved', 'no_longer_owns')
+                  AND record_id IN (
+                      SELECT r.record_id FROM records r
+                      JOIN tmp_upload t ON r.vin = t.vin AND r.store_id = t.store_id
+                  )
+            """, (store_id,))
+
             cur.execute("TRUNCATE TABLE tmp_upload")
 
         # Upsert recall reference entries
