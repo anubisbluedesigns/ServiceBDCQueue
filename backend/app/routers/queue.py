@@ -491,7 +491,7 @@ def log_call(
         # doesn't resurface until the next upload cycle.
         # No separate auto_suppression needed — is_active=FALSE is the gate,
         # and a suppression would survive re-uploads and block the whole list.
-        TERMINAL_DISPOSITIONS = {"Completed", "Appt Exists / Already Done", "Set Appointment"}
+        TERMINAL_DISPOSITIONS = {"Completed", "Appt Exists / Already Done", "Set Appointment", "Elsewhere/Self"}
         if body.disposition in TERMINAL_DISPOSITIONS:
             cur.execute(
                 """
