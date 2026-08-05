@@ -497,10 +497,9 @@ def log_call(
                 """
                 UPDATE record_list_membership
                 SET    is_active = FALSE
-                WHERE  record_id    = %s
-                  AND  list_type_id = %s
+                WHERE  record_id = %s
                 """,
-                (body.record_id, body.list_type_id),
+                (body.record_id,),
             )
 
         # Create appointment record if disposition is Set Appointment
