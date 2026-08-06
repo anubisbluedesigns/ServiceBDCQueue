@@ -373,6 +373,8 @@ def manager_dashboard(
                 ltc.list_code,
                 ltc.list_name,
                 ltc.priority_order,
+                ltc.store_id,
+                s.store_name,
                 -- Total active records
                 COUNT(DISTINCT r.record_id)                                     AS total_records,
                 -- Contacted in range (unique VINs)
@@ -389,6 +391,7 @@ def manager_dashboard(
                      AND cl.logged_at::DATE BETWEEN %s AND %s
                     THEN cl.log_id END)                                          AS appts_today
             FROM list_type_config ltc
+            JOIN stores s ON s.store_id = ltc.store_id
             LEFT JOIN record_list_membership rlm
                       ON ltc.list_type_id = rlm.list_type_id AND rlm.is_active = TRUE
             LEFT JOIN records r
@@ -398,8 +401,8 @@ def manager_dashboard(
                       {store_filter}
             WHERE ltc.is_active = TRUE
               {store_filter_ltc}
-            GROUP BY 1, 2, 3, 4
-            ORDER BY ltc.priority_order
+            GROUP BY 1, 2, 3, 4, 5, 6
+            ORDER BY ltc.store_id, ltc.priority_order
             """,
             (d_from, d_to, d_from, d_to, d_from, d_to) + params_store + params_store + params_store,
         )

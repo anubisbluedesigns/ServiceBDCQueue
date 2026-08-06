@@ -60,7 +60,7 @@ interface ManagerData {
   days_in_month: number;
   trend: { MONTH: string; TOTAL_CALLS: number; APPTS_SET: number; APPTS_SHOWED: number }[];
   rep_totals: RepTotals[];
-  by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
+  by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; STORE_ID: number; STORE_NAME: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
   by_type: { APPT_TYPE: string; TOTAL_SET: number; SHOWED: number; NO_SHOW: number; PENDING: number }[];
   agent_goals: Record<number, { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null }>;
   all_agents: { AGENT_ID: number; AGENT_NAME: string; ROLE: string }[];
@@ -358,6 +358,28 @@ function RepCard({ rep, dateFrom, dateTo }: { rep: RepTotals; dateFrom: string; 
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+function ListProgressCard({ l }: { l: ManagerData["by_list"][0] }) {
+  return (
+    <div className={`bg-white rounded-xl border p-4 ${l.alert ? "border-amber-300" : "border-gray-200"}`}>
+      <div className="flex justify-between items-center mb-2">
+        <p className="font-medium text-gray-900">{l.LIST_NAME}</p>
+        <div className="flex items-center gap-3 text-sm">
+          <span className="text-gray-500">{l.CONTACTED_TODAY}/{l.TOTAL_RECORDS} contacted</span>
+          <span className="text-green-600 font-medium">{l.APPTS_TODAY} appts</span>
+          {l.alert && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Behind</span>}
+        </div>
+      </div>
+      <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
+        <div
+          className={`h-full rounded-full ${l.alert ? "bg-amber-400" : "bg-blue-500"}`}
+          style={{ width: `${Math.min(l.completion_pct, 100)}%` }}
+        />
+      </div>
+      <p className="text-xs text-gray-400 mt-1">{l.completion_pct}% contacted</p>
     </div>
   );
 }
@@ -712,32 +734,44 @@ export default function DashboardPage() {
                 )}
 
                 {/* Per-list progress */}
-                {managerData.by_list.length > 0 && (
-                  <div>
-                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">List Progress</p>
-                    <div className="flex flex-col gap-3">
-                      {managerData.by_list.filter(l => l.TOTAL_RECORDS > 0).map((l) => (
-                        <div key={l.LIST_TYPE_ID} className={`bg-white rounded-xl border p-4 ${l.alert ? "border-amber-300" : "border-gray-200"}`}>
-                          <div className="flex justify-between items-center mb-2">
-                            <p className="font-medium text-gray-900">{l.LIST_NAME}</p>
-                            <div className="flex items-center gap-3 text-sm">
-                              <span className="text-gray-500">{l.CONTACTED_TODAY}/{l.TOTAL_RECORDS} contacted</span>
-                              <span className="text-green-600 font-medium">{l.APPTS_TODAY} appts</span>
-                              {l.alert && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Behind</span>}
+                {managerData.by_list.length > 0 && (() => {
+                  const activeLists = managerData.by_list.filter(l => l.TOTAL_RECORDS > 0);
+                  // Group by store when viewing all stores
+                  const grouped: Record<string, typeof activeLists> = {};
+                  activeLists.forEach(l => {
+                    const key = l.STORE_NAME ?? "Unknown";
+                    if (!grouped[key]) grouped[key] = [];
+                    grouped[key].push(l);
+                  });
+                  const storeGroups = Object.entries(grouped);
+                  const showStoreHeaders = storeGroups.length > 1;
+
+                  return (
+                    <div>
+                      <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">List Progress</p>
+                      {showStoreHeaders ? (
+                        <div className="grid grid-cols-2 gap-4">
+                          {storeGroups.map(([storeName, lists]) => (
+                            <div key={storeName}>
+                              <p className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">{storeName}</p>
+                              <div className="flex flex-col gap-3">
+                                {lists.map((l) => (
+                                  <ListProgressCard key={l.LIST_TYPE_ID} l={l} />
+                                ))}
+                              </div>
                             </div>
-                          </div>
-                          <div className="h-2 bg-gray-100 rounded-full overflow-hidden">
-                            <div
-                              className={`h-full rounded-full ${l.alert ? "bg-amber-400" : "bg-blue-500"}`}
-                              style={{ width: `${Math.min(l.completion_pct, 100)}%` }}
-                            />
-                          </div>
-                          <p className="text-xs text-gray-400 mt-1">{l.completion_pct}% contacted</p>
+                          ))}
                         </div>
-                      ))}
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {activeLists.map((l) => (
+                            <ListProgressCard key={l.LIST_TYPE_ID} l={l} />
+                          ))}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* Trend chart — always 12 months */}
                 {managerData.trend?.length > 0 && <TrendChart trend={managerData.trend} />}
