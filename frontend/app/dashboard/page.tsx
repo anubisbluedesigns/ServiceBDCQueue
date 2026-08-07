@@ -452,6 +452,7 @@ export default function DashboardPage() {
   const [agentData,   setAgentData]   = useState<AgentData | null>(null);
   const [managerData, setManagerData] = useState<ManagerData | null>(null);
   const [loading, setLoading]         = useState(true);
+  const [refreshing, setRefreshing]   = useState(false);
   const [showInbound, setShowInbound] = useState(false);
 
   // Date range state
@@ -482,7 +483,8 @@ export default function DashboardPage() {
     preset === "custom" ? customTo : todayStr;
 
   const fetchData = useCallback(async () => {
-    setLoading(true);
+    const isInitial = !agentData;
+    if (isInitial) setLoading(true); else setRefreshing(true);
     try {
       const agRes = await api.get("/dashboard/agent");
       setAgentData(agRes.data);
@@ -503,6 +505,7 @@ export default function DashboardPage() {
       }
     }
     setLoading(false);
+    setRefreshing(false);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [agent, activeDateFrom, activeDateTo, storeFilter]);
 
@@ -514,9 +517,11 @@ export default function DashboardPage() {
     if (agent) fetchData();
   }, [agent, fetchData]);
 
-  if (isLoading || !agent || loading || !agentData) return (
+  if (isLoading || !agent || (loading && !agentData)) return (
     <div className="min-h-screen bg-gray-50 flex items-center justify-center text-gray-400">Loading…</div>
   );
+
+  if (!agentData) return null;
 
   const d = agentData!;
   const showRate = d.show_rate && (d.show_rate.showed + d.show_rate.no_show) > 0
@@ -535,6 +540,7 @@ export default function DashboardPage() {
           <ArrowLeft size={20} />
         </button>
         <span className="font-bold text-gray-900">Dashboard</span>
+        {refreshing && <span className="text-xs text-gray-400 animate-pulse">Updating…</span>}
         <StoreSwitcher />
       </header>
 
