@@ -36,6 +36,7 @@ def agent_dashboard(
               AND store_id  = %s
               AND is_auto   = FALSE
               AND logged_at::DATE = CURRENT_DATE
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (agent_id, store_id),
         )
@@ -52,6 +53,7 @@ def agent_dashboard(
             WHERE store_id      = %s
               AND is_auto       = FALSE
               AND logged_at::DATE = CURRENT_DATE
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (store_id,),
         )
@@ -68,6 +70,7 @@ def agent_dashboard(
               AND store_id    = %s
               AND is_auto     = FALSE
               AND logged_at  >= DATE_TRUNC('week', CURRENT_DATE)
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (agent_id, store_id),
         )
@@ -83,6 +86,7 @@ def agent_dashboard(
             WHERE store_id  = %s
               AND is_auto   = FALSE
               AND logged_at >= DATE_TRUNC('week', CURRENT_DATE)
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (store_id,),
         )
@@ -99,6 +103,7 @@ def agent_dashboard(
               AND store_id  = %s
               AND is_auto   = FALSE
               AND logged_at >= DATE_TRUNC('month', CURRENT_DATE)
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (agent_id, store_id),
         )
@@ -114,6 +119,7 @@ def agent_dashboard(
             WHERE store_id  = %s
               AND is_auto   = FALSE
               AND logged_at >= DATE_TRUNC('month', CURRENT_DATE)
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             """,
             (store_id,),
         )
@@ -320,6 +326,7 @@ def manager_dashboard(
             FROM contact_log
             WHERE is_auto          = FALSE
               AND logged_at::DATE BETWEEN %s AND %s
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
               {store_filter_bare}
             """,
             (d_from, d_to) + params_store,
@@ -450,6 +457,7 @@ def manager_dashboard(
             JOIN agents a ON cl.agent_id = a.agent_id
             WHERE cl.is_auto         = FALSE
               AND cl.logged_at::DATE BETWEEN %s AND %s
+              AND (cl.is_primary_log = TRUE OR cl.is_primary_log IS NULL)
               {store_filter}
             GROUP BY 1, 2
             ORDER BY total_calls DESC
@@ -542,6 +550,7 @@ def manager_dashboard(
             LEFT JOIN appointments a ON a.log_id = cl.log_id
             WHERE cl.is_auto    = FALSE
               AND cl.logged_at >= DATEADD('month', -11, DATE_TRUNC('month', CURRENT_DATE))
+              AND (cl.is_primary_log = TRUE OR cl.is_primary_log IS NULL)
               {store_filter}
             GROUP BY 1
             ORDER BY 1
@@ -656,6 +665,7 @@ def rep_detail(
               AND store_id     = %s
               AND is_auto      = FALSE
               AND logged_at::DATE BETWEEN %s AND %s
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             GROUP BY 1
             ORDER BY cnt DESC
             """,
@@ -695,6 +705,7 @@ def rep_detail(
               AND store_id     = %s
               AND is_auto      = FALSE
               AND logged_at::DATE BETWEEN %s AND %s
+              AND (is_primary_log = TRUE OR is_primary_log IS NULL)
             GROUP BY 1
             ORDER BY 1
             """,

@@ -461,19 +461,23 @@ def log_call(
         if body.list_type_id not in all_list_type_ids:
             all_list_type_ids.append(body.list_type_id)
 
-        # Insert contact log entry for every active list simultaneously
+        # Insert contact log entry for every active list simultaneously.
+        # is_primary_log=TRUE only for the list being worked — secondary copies
+        # are excluded from call counts so multi-list records don't inflate stats.
         for ltid in all_list_type_ids:
             cur.execute(
                 """
                 INSERT INTO contact_log
                     (record_id, agent_id, store_id, list_type_id,
-                     disposition, is_spanish, notes, is_auto, call_direction)
-                VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE, %s)
+                     disposition, is_spanish, notes, is_auto, call_direction,
+                     is_primary_log)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, FALSE, %s, %s)
                 """,
                 (
                     body.record_id, agent_id, store_id, ltid,
                     body.disposition, body.is_spanish, body.notes,
                     body.call_direction,
+                    ltid == body.list_type_id,
                 ),
             )
 
