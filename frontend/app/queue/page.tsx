@@ -46,6 +46,33 @@ interface QueueRecord {
   list_specific_data: Record<string, any>;
 }
 
+const RECOMMENDATIONS = [
+  "Engine Air Filter Replacement",
+  "Cabin Air Filter Replacement",
+  "Oil Change",
+  "Battery Check / Replacement",
+  "Brake Inspection / Service (Pads, Rotors)",
+  "Wiper Blade Replacement",
+  "Brake Fluid Service",
+  "Fuel Injection Service",
+  "Fuel System Cleaner (Gas)",
+  "Fuel System Cleaner (Diesel)",
+  "Differential Service",
+  "Transmission Service",
+  "Cooling System Service",
+  "Spark Plug Replacement",
+  "Drive Belt Replacement",
+  "Wheel Alignment",
+  "Tire Rotation",
+  "30,000 Mile Service",
+  "60,000 Mile Service",
+  "90,000 Mile Service",
+  "120,000 Mile Service",
+  "Recall(s)",
+  "Seasonal Maintenance (e.g., A/C Check, Winterization)",
+  "Deferred Services",
+];
+
 const DISPOSITIONS = [
   "Set Appointment",
   "Completed",
@@ -84,6 +111,7 @@ export default function QueuePage() {
   const [followUpDate, setFollowUpDate] = useState("");
   const [isSpanish, setIsSpanish] = useState(false);
   const [showInbound, setShowInbound] = useState(false);
+  const [selectedRecs, setSelectedRecs] = useState<string[]>([]);
 
   useEffect(() => {
     if (!isLoading && !agent) router.replace("/login");
@@ -110,6 +138,7 @@ export default function QueuePage() {
     setCallDirection("outbound");
     setFollowUpDate("");
     setIsSpanish(false);
+    setSelectedRecs([]);
     try {
       const res = await api.get(`/queue/next?list_type_id=${selectedList}`);
       setRecord(res.data);
@@ -146,18 +175,25 @@ export default function QueuePage() {
       toast.error("Select a follow-up date.");
       return;
     }
+    if (selectedRecs.length === 0) {
+      toast.error("Select at least one recommendation (use 'Deferred Services' if none approved).");
+      return;
+    }
     setSubmitting(true);
 
     const apptDt = disposition === "Set Appointment" && apptDate
       ? `${apptDate}T${apptTime || "08:00"}:00`
       : undefined;
 
+    const recsLine = `Recommendations: ${selectedRecs.join(", ")}`;
+    const combinedNotes = notes.trim() ? `${recsLine}\n${notes.trim()}` : recsLine;
+
     try {
       await api.post("/queue/log", {
         record_id: record.record_id,
         list_type_id: selectedList,
         disposition,
-        notes,
+        notes: combinedNotes,
         is_spanish: isSpanish,
         appointment_dt: apptDt,
         appt_type: disposition === "Set Appointment" ? apptType : undefined,
@@ -545,6 +581,38 @@ export default function QueuePage() {
                   />
                 </div>
               )}
+
+              {/* Recommendations */}
+              <div>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
+                  Recommendations Approved By Guest <span className="text-red-500">*</span>
+                </p>
+                <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+                  {RECOMMENDATIONS.map((rec) => {
+                    const checked = selectedRecs.includes(rec);
+                    return (
+                      <label
+                        key={rec}
+                        className={`flex items-start gap-2 cursor-pointer rounded-md px-2 py-1.5 text-sm transition-colors ${
+                          checked ? "bg-blue-50 text-blue-800" : "text-gray-700 hover:bg-gray-50"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedRecs((prev) =>
+                              checked ? prev.filter((r) => r !== rec) : [...prev, rec]
+                            )
+                          }
+                          className="mt-0.5 accent-blue-600 shrink-0"
+                        />
+                        <span className="leading-snug">{rec}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
 
               {/* Notes */}
               <textarea
