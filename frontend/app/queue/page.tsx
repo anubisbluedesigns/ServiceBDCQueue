@@ -71,6 +71,8 @@ const RECOMMENDATIONS = [
   "Recall(s)",
   "Seasonal Maintenance (e.g., A/C Check, Winterization)",
   "Deferred Services",
+  "Declined All Recommendations",
+  "Left Message - Did not speak with guest",
 ];
 
 const DISPOSITIONS = [
