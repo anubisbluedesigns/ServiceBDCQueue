@@ -177,7 +177,7 @@ export default function QueuePage() {
       toast.error("Select a follow-up date.");
       return;
     }
-    if (selectedRecs.length === 0) {
+    if (disposition === "Set Appointment" && selectedRecs.length === 0) {
       toast.error("Select at least one recommendation (use 'Deferred Services' if none approved).");
       return;
     }
@@ -187,8 +187,8 @@ export default function QueuePage() {
       ? `${apptDate}T${apptTime || "08:00"}:00`
       : undefined;
 
-    const recsLine = `Recommendations: ${selectedRecs.join(", ")}`;
-    const combinedNotes = notes.trim() ? `${recsLine}\n${notes.trim()}` : recsLine;
+    const recsLine = selectedRecs.length > 0 ? `Recommendations: ${selectedRecs.join(", ")}` : "";
+    const combinedNotes = recsLine && notes.trim() ? `${recsLine}\n${notes.trim()}` : recsLine || notes.trim();
 
     try {
       await api.post("/queue/log", {
@@ -584,8 +584,8 @@ export default function QueuePage() {
                 </div>
               )}
 
-              {/* Recommendations */}
-              <div>
+              {/* Recommendations - only when Set Appointment is selected */}
+              {disposition === "Set Appointment" && <div>
                 <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
                   Recommendations Approved By Guest <span className="text-red-500">*</span>
                 </p>
@@ -614,7 +614,7 @@ export default function QueuePage() {
                     );
                   })}
                 </div>
-              </div>
+              </div>}
 
               {/* Notes */}
               <textarea
