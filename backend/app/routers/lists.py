@@ -23,6 +23,14 @@ class ListTypePriorityItem(BaseModel):
     priority_order: int
 
 
+class NewListTypeRequest(BaseModel):
+    list_name: str
+    list_code: str
+    priority_order: int = 99
+    min_days_between_calls: int = 0
+    is_append_only: bool = False
+
+
 # ── Browse lists ───────────────────────────────────────────────────────────
 
 @router.get("/")
@@ -58,6 +66,30 @@ def get_lists(agent: dict = Depends(require_agent)):
             (store_id,),
         )
         return cur.fetchall()
+
+
+@router.post("/create-list-type")
+def create_list_type(body: NewListTypeRequest, agent: dict = Depends(require_lead)):
+    """Create a new list type for this store. Requires lead/manager role."""
+    store_id = agent["store_id"]
+    list_code = body.list_code.upper().replace(" ", "_")
+    with get_cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO list_type_config
+                (store_id, list_name, list_code, priority_order,
+                 min_days_between_calls, is_active, is_append_only)
+            VALUES (%s, %s, %s, %s, %s, TRUE, %s)
+            """,
+            (store_id, body.list_name, list_code,
+             body.priority_order, body.min_days_between_calls, body.is_append_only),
+        )
+        cur.execute(
+            "SELECT MAX(list_type_id) AS id FROM list_type_config WHERE store_id = %s",
+            (store_id,),
+        )
+        new_id = cur.fetchone()["ID"]
+    return {"list_type_id": new_id, "list_name": body.list_name, "list_code": list_code}
 
 
 @router.get("/{list_type_id}/records")

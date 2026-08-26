@@ -58,6 +58,12 @@ export default function UploadPage() {
   const [replaceMode, setReplaceMode] = useState(false);
   const [headerRow, setHeaderRow] = useState(1);
   const [done, setDone] = useState<{ inserted: number; skipped: number } | null>(null);
+  const [showNewList, setShowNewList] = useState(false);
+  const [newListName, setNewListName] = useState("");
+  const [newListCode, setNewListCode] = useState("");
+  const [newListDays, setNewListDays] = useState(0);
+  const [newListAppend, setNewListAppend] = useState(false);
+  const [creatingList, setCreatingList] = useState(false);
 
   useEffect(() => {
     if (!isLoading && (!agent || !["lead", "manager", "asst_manager"].includes(agent.role))) {
@@ -119,6 +125,32 @@ export default function UploadPage() {
       toast.error(err?.response?.data?.detail || "Upload failed.");
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleCreateList = async () => {
+    if (!newListName.trim() || !newListCode.trim()) {
+      toast.error("List name and code are required.");
+      return;
+    }
+    setCreatingList(true);
+    try {
+      const res = await api.post("/lists/create-list-type", {
+        list_name: newListName.trim(),
+        list_code: newListCode.trim(),
+        min_days_between_calls: newListDays,
+        is_append_only: newListAppend,
+      });
+      const newList = { LIST_TYPE_ID: res.data.list_type_id, LIST_NAME: res.data.list_name, LIST_CODE: res.data.list_code, IS_APPEND_ONLY: newListAppend };
+      setLists((prev) => [...prev, newList]);
+      setSelectedListId(res.data.list_type_id);
+      setShowNewList(false);
+      setNewListName(""); setNewListCode(""); setNewListDays(0); setNewListAppend(false);
+      toast.success(`List "${res.data.list_name}" created.`);
+    } catch {
+      toast.error("Failed to create list type.");
+    } finally {
+      setCreatingList(false);
     }
   };
 
@@ -192,32 +224,105 @@ export default function UploadPage() {
         {preview && !done && (
           <>
             {/* List type selector */}
-            <div className="bg-white rounded-xl border border-gray-200 p-4">
-              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3">
+            <div className="bg-white rounded-xl border border-gray-200 p-4 flex flex-col gap-3">
+              <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider">
                 Assign to List
               </p>
               {preview.matched_list && (
-                <p className="text-sm text-green-600 mb-2">
+                <p className="text-sm text-green-600">
                   ✓ Auto-matched to <strong>{preview.matched_list.list_name}</strong> based on column headers
                 </p>
               )}
-              <select
-                value={selectedListId ?? ""}
-                onChange={(e) => {
-                  const id = Number(e.target.value);
-                  setSelectedListId(id);
-                  const picked = lists.find((l) => l.LIST_TYPE_ID === id);
-                  if (picked?.IS_APPEND_ONLY) setReplaceMode(false);
-                }}
-                className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="">— Select list type —</option>
-                {lists.map((l) => (
-                  <option key={l.LIST_TYPE_ID} value={l.LIST_TYPE_ID}>
-                    {l.LIST_NAME}
-                  </option>
-                ))}
-              </select>
+              <div className="flex gap-2">
+                <select
+                  value={selectedListId ?? ""}
+                  onChange={(e) => {
+                    const id = Number(e.target.value);
+                    setSelectedListId(id);
+                    const picked = lists.find((l) => l.LIST_TYPE_ID === id);
+                    if (picked?.IS_APPEND_ONLY) setReplaceMode(false);
+                    setShowNewList(false);
+                  }}
+                  className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                  <option value="">— Select list type —</option>
+                  {lists.map((l) => (
+                    <option key={l.LIST_TYPE_ID} value={l.LIST_TYPE_ID}>
+                      {l.LIST_NAME}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  onClick={() => { setShowNewList((v) => !v); setSelectedListId(null); }}
+                  className="px-3 py-2 text-sm font-medium border border-blue-300 text-blue-600 rounded-lg hover:bg-blue-50 transition-colors whitespace-nowrap"
+                >
+                  + New List
+                </button>
+              </div>
+
+              {showNewList && (
+                <div className="border border-blue-200 bg-blue-50 rounded-lg p-4 flex flex-col gap-3">
+                  <p className="text-xs font-semibold text-blue-700 uppercase tracking-wider">Create New List Type</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="text-xs text-gray-500 mb-1 block">List Name *</label>
+                      <input
+                        type="text"
+                        value={newListName}
+                        onChange={(e) => setNewListName(e.target.value)}
+                        placeholder="e.g. K Service Candidates"
+                        className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-500 mb-1 block">List Code * (short, no spaces)</label>
+                      <input
+                        type="text"
+                        value={newListCode}
+                        onChange={(e) => setNewListCode(e.target.value.toUpperCase().replace(/\s/g, "_"))}
+                        placeholder="e.g. K_SERVICE"
+                        className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs text-gray-500 mb-1 block">Min Days Between Calls</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={newListDays}
+                        onChange={(e) => setNewListDays(Number(e.target.value))}
+                        className="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      />
+                    </div>
+                    <div className="flex items-end pb-1">
+                      <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={newListAppend}
+                          onChange={(e) => setNewListAppend(e.target.checked)}
+                          className="h-4 w-4 rounded border-gray-300 text-blue-600"
+                        />
+                        Append-only list
+                      </label>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleCreateList}
+                      disabled={creatingList}
+                      className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-40 transition-colors"
+                    >
+                      {creatingList ? "Creating…" : "Create & Select"}
+                    </button>
+                    <button
+                      onClick={() => setShowNewList(false)}
+                      className="px-4 py-2 border border-gray-300 rounded-lg text-sm hover:bg-gray-50 transition-colors"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Column mapping */}
