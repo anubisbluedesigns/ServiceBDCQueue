@@ -35,9 +35,9 @@ interface AgentData {
 }
 
 interface RepTotals {
-  AGENT_ID: number; AGENT_NAME: string;
-  TOTAL_CALLS: number; TOTAL_APPTS: number;
-  OUTBOUND_CALLS: number; INBOUND_CALLS: number; CALLBACK_CALLS: number; INBOUND_APPTS: number;
+  agent_id: number; agent_name: string;
+  total_calls: number; total_appts: number;
+  outbound_calls: number; inbound_calls: number; callback_calls: number; inbound_appts: number;
   skewed: boolean; missing_lists: number[]; list_pcts: Record<string, number>;
 }
 

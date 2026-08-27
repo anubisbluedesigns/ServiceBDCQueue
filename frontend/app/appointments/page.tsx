@@ -11,24 +11,24 @@ import AgentStatusBar from "@/components/AgentStatusBar";
 import StoreSwitcher from "@/components/StoreSwitcher";
 
 interface Appointment {
-  APPOINTMENT_ID: number;
-  LOG_ID: number;
-  RECORD_ID: number;
-  APPOINTMENT_DT: string;
-  APPT_TYPE: "Express" | "Main Shop";
-  SHOW_STATUS: "Pending" | "Showed" | "No-Show";
-  NOTES: string | null;
-  CUSTOMER_FIRST: string | null;
-  CUSTOMER_LAST: string | null;
-  PHONE_PRIMARY: string | null;
-  VIN: string | null;
-  VEHICLE_YEAR: number | null;
-  VEHICLE_MAKE: string | null;
-  VEHICLE_MODEL: string | null;
-  AGENT_NAME: string;
-  MARKED_BY_NAME: string | null;
-  MARKED_AT: string | null;
-  LIST_NAME: string | null;
+  appointment_id: number;
+  log_id: number;
+  record_id: number;
+  appointment_dt: string;
+  appt_type: "Express" | "Main Shop";
+  show_status: "Pending" | "Showed" | "No-Show";
+  notes: string | null;
+  customer_first: string | null;
+  customer_last: string | null;
+  phone_primary: string | null;
+  vin: string | null;
+  vehicle_year: number | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  agent_name: string;
+  marked_by_name: string | null;
+  marked_at: string | null;
+  list_name: string | null;
 }
 
 const STATUS_STYLES = {
@@ -116,7 +116,7 @@ export default function AppointmentsPage() {
       setAppointments((prev) =>
         prev.map((a) =>
           a.appointment_id === rescheduling.appointment_id
-            ? { ...a, APPOINTMENT_DT: dt, APPT_TYPE: rescheduleType, SHOW_STATUS: "Showed" }
+            ? { ...a, appointment_dt: dt, appt_type: rescheduleType, show_status: "Showed" }
             : a
         )
       );
@@ -134,7 +134,7 @@ export default function AppointmentsPage() {
     try {
       await api.patch(`/appointments/${id}`, { show_status: status });
       setAppointments((prev) =>
-        prev.map((a) => a.appointment_id === id ? { ...a, SHOW_STATUS: status } : a)
+        prev.map((a) => a.appointment_id === id ? { ...a, show_status: status } : a)
       );
       toast.success(status === "Pending" ? "Reset to pending." : `Marked ${status}.`);
     } catch {

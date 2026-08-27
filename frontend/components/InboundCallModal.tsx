@@ -21,16 +21,16 @@ const DISPOSITIONS = [
 ];
 
 interface MatchedRecord {
-  RECORD_ID: number;
-  CUSTOMER_FIRST: string | null;
-  CUSTOMER_LAST: string | null;
-  PHONE_PRIMARY: string | null;
-  VEHICLE_YEAR: number | null;
-  VEHICLE_MAKE: string | null;
-  VEHICLE_MODEL: string | null;
-  VIN: string | null;
-  ACTIVE_LISTS: string | null;
-  HAS_PRIOR_OUTBOUND: boolean;
+  record_id: number;
+  customer_first: string | null;
+  customer_last: string | null;
+  phone_primary: string | null;
+  vehicle_year: number | null;
+  vehicle_make: string | null;
+  vehicle_model: string | null;
+  vin: string | null;
+  active_lists: string | null;
+  has_prior_outbound: boolean;
 }
 
 interface Props {
