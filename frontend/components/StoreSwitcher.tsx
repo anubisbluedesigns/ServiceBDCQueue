@@ -7,9 +7,9 @@ import { useAuth } from "@/lib/auth-context";
 import toast from "react-hot-toast";
 
 interface Store {
-  STORE_ID: number;
-  STORE_NAME: string;
-  STORE_CODE: string;
+  store_id: number;
+  store_name: string;
+  store_code: string;
 }
 
 export default function StoreSwitcher() {
@@ -34,8 +34,8 @@ export default function StoreSwitcher() {
     return () => document.removeEventListener("mousedown", handler);
   }, []);
 
-  const currentStore = stores.find((s) => s.STORE_ID === agent?.store_id);
-  const storeName = currentStore?.STORE_NAME ?? (agent?.store_id === 1 ? "Subaru" : agent?.store_id === 2 ? "Chevy" : "");
+  const currentStore = stores.find((s) => s.store_id === agent?.store_id);
+  const storeName = currentStore?.store_name ?? (agent?.store_id === 1 ? "Subaru" : agent?.store_id === 2 ? "Chevy" : "");
 
   const handleSwitch = async (storeId: number) => {
     if (storeId === agent?.store_id) { setOpen(false); return; }
@@ -69,13 +69,13 @@ export default function StoreSwitcher() {
         <div className="absolute left-0 top-full mt-1 bg-white border border-gray-200 rounded-lg shadow-lg z-50 min-w-[140px]">
           {stores.map((s) => (
             <button
-              key={s.STORE_ID}
-              onClick={() => handleSwitch(s.STORE_ID)}
+              key={s.store_id}
+              onClick={() => handleSwitch(s.store_id)}
               className={`w-full text-left px-3 py-2 text-sm hover:bg-gray-50 first:rounded-t-lg last:rounded-b-lg transition-colors ${
-                s.STORE_ID === agent?.store_id ? "font-semibold text-blue-600" : "text-gray-700"
+                s.store_id === agent?.store_id ? "font-semibold text-blue-600" : "text-gray-700"
               }`}
             >
-              {s.STORE_NAME}
+              {s.store_name}
             </button>
           ))}
         </div>

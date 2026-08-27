@@ -122,21 +122,21 @@ function StatCard({ label, value, sub, color = "text-gray-900" }: {
 
 function TrendChart({ trend }: { trend: ManagerData["trend"] }) {
   if (!trend?.length) return null;
-  const maxCalls = Math.max(...trend.map((t) => t.TOTAL_CALLS), 1);
+  const maxCalls = Math.max(...trend.map((t) => t.total_calls), 1);
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-4">Rolling 12 Months</p>
       <div className="flex items-end gap-1 h-32">
         {trend.map((t) => {
-          const callH = Math.round((t.TOTAL_CALLS / maxCalls) * 100);
-          const apptH = Math.round((t.APPTS_SET   / maxCalls) * 100);
-          const mon   = new Date(t.MONTH).toLocaleString("en-US", { month: "short" });
+          const callH = Math.round((t.total_calls / maxCalls) * 100);
+          const apptH = Math.round((t.appts_set   / maxCalls) * 100);
+          const mon   = new Date(t.month).toLocaleString("en-US", { month: "short" });
           return (
-            <div key={t.MONTH} className="flex-1 flex flex-col items-center gap-1">
+            <div key={t.month} className="flex-1 flex flex-col items-center gap-1">
               <div className="w-full flex items-end gap-0.5 h-24">
-                <div className="flex-1 bg-blue-200 rounded-t" style={{ height: `${callH}%` }} title={`Calls: ${t.TOTAL_CALLS}`} />
-                <div className="flex-1 bg-green-400 rounded-t" style={{ height: `${apptH}%` }} title={`Appts: ${t.APPTS_SET}`} />
+                <div className="flex-1 bg-blue-200 rounded-t" style={{ height: `${callH}%` }} title={`Calls: ${t.total_calls}`} />
+                <div className="flex-1 bg-green-400 rounded-t" style={{ height: `${apptH}%` }} title={`Appts: ${t.appts_set}`} />
               </div>
               <p className="text-xs text-gray-400">{mon}</p>
             </div>
@@ -159,9 +159,9 @@ function AgentGoalRow({ agentId, agentName, current, onSaved }: {
   onSaved: () => void;
 }) {
   const thisMonth = new Date().toISOString().slice(0, 7) + "-01";
-  const [outbound, setOutbound] = useState(String(current?.OUTBOUND_GOAL ?? ""));
-  const [apptSet,  setApptSet]  = useState(String(current?.APPT_SET_GOAL ?? ""));
-  const [apptShow, setApptShow] = useState(String(current?.APPT_SHOW_GOAL ?? ""));
+  const [outbound, setOutbound] = useState(String(current?.outbound_goal ?? ""));
+  const [apptSet,  setApptSet]  = useState(String(current?.appt_set_goal ?? ""));
+  const [apptShow, setApptShow] = useState(String(current?.appt_show_goal ?? ""));
   const [saving, setSaving] = useState(false);
 
   const save = async () => {
@@ -218,7 +218,7 @@ function GoalSetter({ storeId, current, agentGoals, allAgents, onSaved }: {
   allAgents: ManagerData["all_agents"];
   onSaved: () => void;
 }) {
-  const bdcAgents = allAgents.filter((a) => ["agent", "lead"].includes(a.ROLE));
+  const bdcAgents = allAgents.filter((a) => ["agent", "lead"].includes(a.role));
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-4">
       <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-3 flex items-center gap-1">
@@ -233,10 +233,10 @@ function GoalSetter({ storeId, current, agentGoals, allAgents, onSaved }: {
       </div>
       {bdcAgents.map((a) => (
         <AgentGoalRow
-          key={a.AGENT_ID}
-          agentId={a.AGENT_ID}
-          agentName={a.AGENT_NAME}
-          current={agentGoals[a.AGENT_ID]}
+          key={a.agent_id}
+          agentId={a.agent_id}
+          agentName={a.agent_name}
+          current={agentGoals[a.agent_id]}
           onSaved={onSaved}
         />
       ))}
@@ -260,7 +260,7 @@ function RepCard({ rep, dateFrom, dateTo }: { rep: RepTotals; dateFrom: string; 
     if (next && !detail) {
       setLoading(true);
       try {
-        const r = await api.get(`/dashboard/rep/${rep.AGENT_ID}`, {
+        const r = await api.get(`/dashboard/rep/${rep.agent_id}`, {
           params: { date_from: dateFrom, date_to: dateTo },
         });
         setDetail(r.data);
@@ -280,16 +280,16 @@ function RepCard({ rep, dateFrom, dateTo }: { rep: RepTotals; dateFrom: string; 
         className="w-full flex items-center justify-between gap-2 text-left"
       >
         <div className="flex items-center gap-2 flex-wrap">
-          <p className="font-semibold text-gray-900">{rep.AGENT_NAME}</p>
+          <p className="font-semibold text-gray-900">{rep.agent_name}</p>
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-sm text-gray-600 font-medium">📤 {rep.OUTBOUND_CALLS ?? 0}</span>
-            <span className="text-sm text-purple-600 font-medium">📞 {rep.INBOUND_CALLS ?? 0}</span>
-            {(rep.CALLBACK_CALLS ?? 0) > 0 && (
-              <span className="text-sm text-blue-600 font-medium">🔄 {rep.CALLBACK_CALLS}</span>
+            <span className="text-sm text-gray-600 font-medium">📤 {rep.outbound_calls ?? 0}</span>
+            <span className="text-sm text-purple-600 font-medium">📞 {rep.inbound_calls ?? 0}</span>
+            {(rep.callback_calls ?? 0) > 0 && (
+              <span className="text-sm text-blue-600 font-medium">🔄 {rep.callback_calls}</span>
             )}
-            <span className="text-sm text-green-600 font-medium">{rep.TOTAL_APPTS} appts</span>
-            {(rep.INBOUND_APPTS ?? 0) > 0 && (
-              <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">{rep.INBOUND_APPTS} inbound appts</span>
+            <span className="text-sm text-green-600 font-medium">{rep.total_appts} appts</span>
+            {(rep.inbound_appts ?? 0) > 0 && (
+              <span className="text-xs bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">{rep.inbound_appts} inbound appts</span>
             )}
             {rep.skewed && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Skewed</span>}
           </div>
@@ -320,9 +320,9 @@ function RepCard({ rep, dateFrom, dateTo }: { rep: RepTotals; dateFrom: string; 
                   <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">Dispositions</p>
                   <div className="flex flex-col gap-1">
                     {detail.dispositions.map((d) => (
-                      <div key={d.DISPOSITION} className="flex justify-between text-sm">
-                        <span className="text-gray-700">{d.DISPOSITION}</span>
-                        <span className="font-medium text-gray-900">{d.CNT}</span>
+                      <div key={d.disposition} className="flex justify-between text-sm">
+                        <span className="text-gray-700">{d.disposition}</span>
+                        <span className="font-medium text-gray-900">{d.cnt}</span>
                       </div>
                     ))}
                   </div>
@@ -339,13 +339,13 @@ function RepCard({ rep, dateFrom, dateTo }: { rep: RepTotals; dateFrom: string; 
                     ))}
                   </div>
                   {detail.appts_by_type.map((t) => {
-                    const res = t.SHOWED + t.NO_SHOW;
-                    const rate = res > 0 ? Math.round(t.SHOWED / res * 100) : null;
+                    const res = t.showed + t.no_show;
+                    const rate = res > 0 ? Math.round(t.showed / res * 100) : null;
                     return (
-                      <div key={t.APPT_TYPE} className="grid grid-cols-4 gap-1 py-1 border-t border-gray-50 text-sm">
-                        <span className="text-gray-700">{t.APPT_TYPE}</span>
-                        <span className="text-gray-900">{t.TOTAL_SET}</span>
-                        <span className="text-green-600">{t.SHOWED}</span>
+                      <div key={t.appt_type} className="grid grid-cols-4 gap-1 py-1 border-t border-gray-50 text-sm">
+                        <span className="text-gray-700">{t.appt_type}</span>
+                        <span className="text-gray-900">{t.total_set}</span>
+                        <span className="text-green-600">{t.showed}</span>
                         <span className={rate !== null ? (rate >= 70 ? "text-green-600 font-bold" : rate >= 50 ? "text-yellow-600 font-bold" : "text-red-600 font-bold") : "text-gray-400"}>
                           {rate !== null ? `${rate}%` : "—"}
                         </span>
@@ -366,10 +366,10 @@ function ListProgressCard({ l }: { l: ManagerData["by_list"][0] }) {
   return (
     <div className={`bg-white rounded-xl border p-4 ${l.alert ? "border-amber-300" : "border-gray-200"}`}>
       <div className="flex justify-between items-center mb-2">
-        <p className="font-medium text-gray-900">{l.LIST_NAME}</p>
+        <p className="font-medium text-gray-900">{l.list_name}</p>
         <div className="flex items-center gap-3 text-sm">
-          <span className="text-gray-500">{l.CONTACTED_TODAY}/{l.TOTAL_RECORDS} contacted</span>
-          <span className="text-green-600 font-medium">{l.APPTS_TODAY} appts</span>
+          <span className="text-gray-500">{l.contacted_today}/{l.total_records} contacted</span>
+          <span className="text-green-600 font-medium">{l.appts_today} appts</span>
           {l.alert && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-0.5 rounded-full">Behind</span>}
         </div>
       </div>
@@ -704,15 +704,15 @@ export default function DashboardPage() {
                       ))}
                     </div>
                     {managerData.by_type.map((row) => {
-                      const resolved = row.SHOWED + row.NO_SHOW;
-                      const rate = resolved > 0 ? Math.round(row.SHOWED / resolved * 100) : null;
+                      const resolved = row.showed + row.no_show;
+                      const rate = resolved > 0 ? Math.round(row.showed / resolved * 100) : null;
                       const rateColor = rate === null ? "text-gray-400" : rate >= 70 ? "text-green-600" : rate >= 50 ? "text-yellow-600" : "text-red-600";
                       return (
-                        <div key={row.APPT_TYPE} className="grid grid-cols-5 gap-2 py-1.5 border-t border-gray-100 items-center">
-                          <p className="text-sm font-medium text-gray-800">{row.APPT_TYPE}</p>
-                          <p className="text-sm text-gray-700">{row.TOTAL_SET}</p>
-                          <p className="text-sm text-green-600 font-medium">{row.SHOWED}</p>
-                          <p className="text-sm text-red-500">{row.NO_SHOW}</p>
+                        <div key={row.appt_type} className="grid grid-cols-5 gap-2 py-1.5 border-t border-gray-100 items-center">
+                          <p className="text-sm font-medium text-gray-800">{row.appt_type}</p>
+                          <p className="text-sm text-gray-700">{row.total_set}</p>
+                          <p className="text-sm text-green-600 font-medium">{row.showed}</p>
+                          <p className="text-sm text-red-500">{row.no_show}</p>
                           <p className={`text-sm font-bold ${rateColor}`}>{rate !== null ? `${rate}%` : "—"}</p>
                         </div>
                       );
@@ -729,7 +729,7 @@ export default function DashboardPage() {
                     <div className="grid grid-cols-1 gap-3">
                       {managerData.rep_totals.map((rep) => (
                         <RepCard
-                          key={rep.AGENT_ID}
+                          key={rep.agent_id}
                           rep={rep}
                           dateFrom={activeDateFrom}
                           dateTo={activeDateTo}
@@ -741,11 +741,11 @@ export default function DashboardPage() {
 
                 {/* Per-list progress */}
                 {managerData.by_list.length > 0 && (() => {
-                  const activeLists = managerData.by_list.filter(l => l.TOTAL_RECORDS > 0);
+                  const activeLists = managerData.by_list.filter(l => l.total_records > 0);
                   // Group by store when viewing all stores
                   const grouped: Record<string, typeof activeLists> = {};
                   activeLists.forEach(l => {
-                    const key = l.STORE_NAME ?? "Unknown";
+                    const key = l.store_name ?? "Unknown";
                     if (!grouped[key]) grouped[key] = [];
                     grouped[key].push(l);
                   });
@@ -762,7 +762,7 @@ export default function DashboardPage() {
                               <p className="text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">{storeName}</p>
                               <div className="flex flex-col gap-3">
                                 {lists.map((l) => (
-                                  <ListProgressCard key={l.LIST_TYPE_ID} l={l} />
+                                  <ListProgressCard key={l.list_type_id} l={l} />
                                 ))}
                               </div>
                             </div>
@@ -771,7 +771,7 @@ export default function DashboardPage() {
                       ) : (
                         <div className="flex flex-col gap-3">
                           {activeLists.map((l) => (
-                            <ListProgressCard key={l.LIST_TYPE_ID} l={l} />
+                            <ListProgressCard key={l.list_type_id} l={l} />
                           ))}
                         </div>
                       )}

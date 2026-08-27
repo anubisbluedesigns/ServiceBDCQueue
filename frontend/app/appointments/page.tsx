@@ -97,10 +97,10 @@ export default function AppointmentsPage() {
   }, [agent, fetchAppointments]);
 
   const openReschedule = (a: Appointment) => {
-    const dt = new Date(a.APPOINTMENT_DT);
+    const dt = new Date(a.appointment_dt);
     setRescheduleDate(dt.toISOString().slice(0, 10));
     setRescheduleTime(dt.toTimeString().slice(0, 5));
-    setRescheduleType(a.APPT_TYPE ?? "Main Shop");
+    setRescheduleType(a.appt_type ?? "Main Shop");
     setRescheduling(a);
   };
 
@@ -109,13 +109,13 @@ export default function AppointmentsPage() {
     setSavingReschedule(true);
     try {
       const dt = `${rescheduleDate}T${rescheduleTime}:00`;
-      await api.patch(`/appointments/${rescheduling.APPOINTMENT_ID}/reschedule`, {
+      await api.patch(`/appointments/${rescheduling.appointment_id}/reschedule`, {
         appointment_dt: dt,
         appt_type: rescheduleType,
       });
       setAppointments((prev) =>
         prev.map((a) =>
-          a.APPOINTMENT_ID === rescheduling.APPOINTMENT_ID
+          a.appointment_id === rescheduling.appointment_id
             ? { ...a, APPOINTMENT_DT: dt, APPT_TYPE: rescheduleType, SHOW_STATUS: "Showed" }
             : a
         )
@@ -134,7 +134,7 @@ export default function AppointmentsPage() {
     try {
       await api.patch(`/appointments/${id}`, { show_status: status });
       setAppointments((prev) =>
-        prev.map((a) => a.APPOINTMENT_ID === id ? { ...a, SHOW_STATUS: status } : a)
+        prev.map((a) => a.appointment_id === id ? { ...a, SHOW_STATUS: status } : a)
       );
       toast.success(status === "Pending" ? "Reset to pending." : `Marked ${status}.`);
     } catch {
@@ -149,7 +149,7 @@ export default function AppointmentsPage() {
     setDeleting(id);
     try {
       await api.delete(`/appointments/${id}`);
-      setAppointments((prev) => prev.filter((a) => a.APPOINTMENT_ID !== id));
+      setAppointments((prev) => prev.filter((a) => a.appointment_id !== id));
       toast.success("Appointment deleted.");
     } catch {
       toast.error("Failed to delete appointment.");
@@ -162,9 +162,9 @@ export default function AppointmentsPage() {
 
   const counts = {
     total:   appointments.length,
-    pending: appointments.filter((a) => a.SHOW_STATUS === "Pending").length,
-    showed:  appointments.filter((a) => a.SHOW_STATUS === "Showed").length,
-    noshow:  appointments.filter((a) => a.SHOW_STATUS === "No-Show").length,
+    pending: appointments.filter((a) => a.show_status === "Pending").length,
+    showed:  appointments.filter((a) => a.show_status === "Showed").length,
+    noshow:  appointments.filter((a) => a.show_status === "No-Show").length,
   };
   const showRate = (counts.showed + counts.noshow) > 0
     ? Math.round((counts.showed / (counts.showed + counts.noshow)) * 100)
@@ -254,52 +254,52 @@ export default function AppointmentsPage() {
         ) : (
           <div className="flex flex-col gap-3">
             {appointments.map((a) => (
-              <div key={a.APPOINTMENT_ID} className="bg-white rounded-xl border border-gray-200 p-4">
+              <div key={a.appointment_id} className="bg-white rounded-xl border border-gray-200 p-4">
                 <div className="flex items-start justify-between gap-3 flex-wrap">
                   <div className="flex flex-col gap-0.5">
                     <p className="font-semibold text-gray-900">
-                      {[a.CUSTOMER_FIRST, a.CUSTOMER_LAST].filter(Boolean).join(" ") || "Unknown Customer"}
+                      {[a.customer_first, a.customer_last].filter(Boolean).join(" ") || "Unknown Customer"}
                     </p>
-                    {a.PHONE_PRIMARY && (
+                    {a.phone_primary && (
                       <div className="flex items-center gap-2">
-                        <a href={`tel:${a.PHONE_PRIMARY}`} className="text-blue-600 text-sm hover:underline">
-                          {a.PHONE_PRIMARY}
+                        <a href={`tel:${a.phone_primary}`} className="text-blue-600 text-sm hover:underline">
+                          {a.phone_primary}
                         </a>
                         <button
-                          onClick={() => { navigator.clipboard.writeText(a.PHONE_PRIMARY ?? ""); toast.success("Copied!"); }}
+                          onClick={() => { navigator.clipboard.writeText(a.phone_primary ?? ""); toast.success("Copied!"); }}
                           className="text-xs text-gray-400 hover:text-gray-600 border border-gray-200 rounded px-1.5 py-0.5 hover:border-gray-400 transition-colors"
                         >copy</button>
                       </div>
                     )}
                     <p className="text-xs text-gray-400">
-                      {a.VEHICLE_YEAR} {a.VEHICLE_MAKE} {a.VEHICLE_MODEL} · {a.VIN}
+                      {a.vehicle_year} {a.vehicle_make} {a.vehicle_model} · {a.vin}
                     </p>
                   </div>
                   <div className="flex flex-col items-end gap-1">
-                    <p className="text-sm font-medium text-gray-900">{formatDT(a.APPOINTMENT_DT)}</p>
+                    <p className="text-sm font-medium text-gray-900">{formatDT(a.appointment_dt)}</p>
                     <span className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                      a.APPT_TYPE === "Express" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800"
+                      a.appt_type === "Express" ? "bg-purple-100 text-purple-800" : "bg-blue-100 text-blue-800"
                     }`}>
-                      {a.APPT_TYPE}
+                      {a.appt_type}
                     </span>
                   </div>
                 </div>
 
                 <div className="mt-3 flex items-center justify-between flex-wrap gap-2">
                   <div className="flex items-center gap-2 text-xs text-gray-400">
-                    <span>Set by {a.AGENT_NAME}</span>
-                    {a.LIST_NAME && <span>· {a.LIST_NAME}</span>}
-                    {a.MARKED_BY_NAME && (
-                      <span>· Marked by {a.MARKED_BY_NAME}</span>
+                    <span>Set by {a.agent_name}</span>
+                    {a.list_name && <span>· {a.list_name}</span>}
+                    {a.marked_by_name && (
+                      <span>· Marked by {a.marked_by_name}</span>
                     )}
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_STYLES[a.SHOW_STATUS]}`}>
-                      {a.SHOW_STATUS === "Pending" && <Clock size={10} className="inline mr-1" />}
-                      {a.SHOW_STATUS === "Showed"  && <CheckCircle size={10} className="inline mr-1" />}
-                      {a.SHOW_STATUS === "No-Show" && <XCircle size={10} className="inline mr-1" />}
-                      {a.SHOW_STATUS}
+                    <span className={`text-xs font-semibold px-2 py-0.5 rounded-full ${STATUS_STYLES[a.show_status]}`}>
+                      {a.show_status === "Pending" && <Clock size={10} className="inline mr-1" />}
+                      {a.show_status === "Showed"  && <CheckCircle size={10} className="inline mr-1" />}
+                      {a.show_status === "No-Show" && <XCircle size={10} className="inline mr-1" />}
+                      {a.show_status}
                     </span>
 
                     <button
@@ -309,19 +309,19 @@ export default function AppointmentsPage() {
                       Edit
                     </button>
 
-                    {a.SHOW_STATUS !== "No-Show" && (
+                    {a.show_status !== "No-Show" && (
                       <button
-                        onClick={() => markStatus(a.APPOINTMENT_ID, "No-Show")}
-                        disabled={marking === a.APPOINTMENT_ID}
+                        onClick={() => markStatus(a.appointment_id, "No-Show")}
+                        disabled={marking === a.appointment_id}
                         className="text-xs px-2 py-1 bg-red-500 text-white rounded-md hover:bg-red-600 disabled:opacity-40"
                       >
                         No-Show
                       </button>
                     )}
-                    {a.SHOW_STATUS === "No-Show" && (
+                    {a.show_status === "No-Show" && (
                       <button
-                        onClick={() => markStatus(a.APPOINTMENT_ID, "Showed")}
-                        disabled={marking === a.APPOINTMENT_ID}
+                        onClick={() => markStatus(a.appointment_id, "Showed")}
+                        disabled={marking === a.appointment_id}
                         className="text-xs px-2 py-1 border border-gray-300 text-gray-600 rounded-md hover:bg-gray-50 disabled:opacity-40"
                       >
                         Undo
@@ -329,11 +329,11 @@ export default function AppointmentsPage() {
                     )}
                     {canDelete && (
                       <button
-                        onClick={() => deleteAppointment(a.APPOINTMENT_ID)}
-                        disabled={deleting === a.APPOINTMENT_ID}
+                        onClick={() => deleteAppointment(a.appointment_id)}
+                        disabled={deleting === a.appointment_id}
                         className="text-xs px-2 py-1 border border-red-200 text-red-400 rounded-md hover:bg-red-50 hover:text-red-600 hover:border-red-400 disabled:opacity-40 transition-colors"
                       >
-                        {deleting === a.APPOINTMENT_ID ? "…" : "Delete"}
+                        {deleting === a.appointment_id ? "…" : "Delete"}
                       </button>
                     )}
                   </div>
@@ -359,7 +359,7 @@ export default function AppointmentsPage() {
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-sm p-5 flex flex-col gap-4">
             <p className="font-semibold text-gray-900">Edit Appointment</p>
             <p className="text-sm text-gray-600">
-              {[rescheduling.CUSTOMER_FIRST, rescheduling.CUSTOMER_LAST].filter(Boolean).join(" ") || "Unknown Customer"}
+              {[rescheduling.customer_first, rescheduling.customer_last].filter(Boolean).join(" ") || "Unknown Customer"}
             </p>
             <div className="grid grid-cols-2 gap-3">
               <div>

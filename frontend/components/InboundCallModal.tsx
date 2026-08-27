@@ -81,7 +81,7 @@ export default function InboundCallModal({ onClose }: Props) {
     setLinkedRecord(rec);
     setMatched(null);
     if (!customerName.trim()) {
-      setCustomerName(`${rec.CUSTOMER_FIRST ?? ""} ${rec.CUSTOMER_LAST ?? ""}`.trim());
+      setCustomerName(`${rec.customer_first ?? ""} ${rec.customer_last ?? ""}`.trim());
     }
   };
 
@@ -113,7 +113,7 @@ export default function InboundCallModal({ onClose }: Props) {
         notes:          notes || null,
         appointment_dt: apptDt,
         appt_type:      needsAppt ? apptType : undefined,
-        record_id:      linkedRecord?.RECORD_ID ?? null,
+        record_id:      linkedRecord?.record_id ?? null,
         direction,
       });
       toast.success("Call logged.");
@@ -202,21 +202,21 @@ export default function InboundCallModal({ onClose }: Props) {
               <Link2 size={14} className="text-purple-600 mt-0.5 shrink-0" />
               <div>
                 <p className="text-xs font-semibold text-purple-800">
-                  Linked: {linkedRecord.CUSTOMER_FIRST} {linkedRecord.CUSTOMER_LAST}
+                  Linked: {linkedRecord.customer_first} {linkedRecord.customer_last}
                 </p>
                 <p className="text-xs text-purple-600">
-                  {linkedRecord.VEHICLE_YEAR} {linkedRecord.VEHICLE_MAKE} {linkedRecord.VEHICLE_MODEL}
+                  {linkedRecord.vehicle_year} {linkedRecord.vehicle_make} {linkedRecord.vehicle_model}
                 </p>
-                {linkedRecord.ACTIVE_LISTS && (
-                  <p className="text-xs text-purple-500 mt-0.5">{linkedRecord.ACTIVE_LISTS}</p>
+                {linkedRecord.active_lists && (
+                  <p className="text-xs text-purple-500 mt-0.5">{linkedRecord.active_lists}</p>
                 )}
                 {!isOutbound && (
                   <span className={`inline-block mt-1 text-xs font-semibold px-2 py-0.5 rounded-full ${
-                    linkedRecord.HAS_PRIOR_OUTBOUND
+                    linkedRecord.has_prior_outbound
                       ? "bg-green-100 text-green-800"
                       : "bg-gray-100 text-gray-600"
                   }`}>
-                    {linkedRecord.HAS_PRIOR_OUTBOUND
+                    {linkedRecord.has_prior_outbound
                       ? "Outbound callback — credited to outbound"
                       : "Inbound — no prior contact attempt"}
                   </span>
@@ -233,21 +233,21 @@ export default function InboundCallModal({ onClose }: Props) {
             <div className="flex items-center justify-between gap-2">
               <div>
                 <p className="text-sm font-medium text-gray-800">
-                  {matched.CUSTOMER_FIRST} {matched.CUSTOMER_LAST}
+                  {matched.customer_first} {matched.customer_last}
                 </p>
                 <p className="text-xs text-gray-500">
-                  {matched.VEHICLE_YEAR} {matched.VEHICLE_MAKE} {matched.VEHICLE_MODEL}
+                  {matched.vehicle_year} {matched.vehicle_make} {matched.vehicle_model}
                 </p>
-                {matched.ACTIVE_LISTS && (
-                  <p className="text-xs text-blue-600 mt-0.5">{matched.ACTIVE_LISTS}</p>
+                {matched.active_lists && (
+                  <p className="text-xs text-blue-600 mt-0.5">{matched.active_lists}</p>
                 )}
                 {!isOutbound && (
                   <span className={`inline-block mt-1 text-xs font-medium px-2 py-0.5 rounded-full ${
-                    matched.HAS_PRIOR_OUTBOUND
+                    matched.has_prior_outbound
                       ? "bg-green-100 text-green-700"
                       : "bg-gray-100 text-gray-500"
                   }`}>
-                    {matched.HAS_PRIOR_OUTBOUND
+                    {matched.has_prior_outbound
                       ? "Callback — will credit outbound"
                       : "Inbound — no prior contact attempt"}
                   </span>

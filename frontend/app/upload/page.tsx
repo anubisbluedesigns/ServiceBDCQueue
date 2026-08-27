@@ -8,10 +8,10 @@ import toast from "react-hot-toast";
 import { Upload, ArrowLeft, CheckCircle } from "lucide-react";
 
 interface ListType {
-  LIST_TYPE_ID: number;
-  LIST_NAME: string;
-  LIST_CODE: string;
-  IS_APPEND_ONLY: boolean;
+  list_type_id: number;
+  list_name: string;
+  list_code: string;
+  is_append_only: boolean;
 }
 
 interface PreviewResult {
@@ -141,7 +141,7 @@ export default function UploadPage() {
         min_days_between_calls: newListDays,
         is_append_only: newListAppend,
       });
-      const newList = { LIST_TYPE_ID: res.data.list_type_id, LIST_NAME: res.data.list_name, LIST_CODE: res.data.list_code, IS_APPEND_ONLY: newListAppend };
+      const newList = { list_type_id: res.data.list_type_id, list_name: res.data.list_name, list_code: res.data.list_code, is_append_only: newListAppend };
       setLists((prev) => [...prev, newList]);
       setSelectedListId(res.data.list_type_id);
       setShowNewList(false);
@@ -156,8 +156,8 @@ export default function UploadPage() {
 
   if (isLoading || !agent) return null;
 
-  const selectedList = lists.find((l) => l.LIST_TYPE_ID === selectedListId);
-  const isAppendOnly = selectedList?.IS_APPEND_ONLY ?? false;
+  const selectedList = lists.find((l) => l.list_type_id === selectedListId);
+  const isAppendOnly = selectedList?.is_append_only ?? false;
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -239,16 +239,16 @@ export default function UploadPage() {
                   onChange={(e) => {
                     const id = Number(e.target.value);
                     setSelectedListId(id);
-                    const picked = lists.find((l) => l.LIST_TYPE_ID === id);
-                    if (picked?.IS_APPEND_ONLY) setReplaceMode(false);
+                    const picked = lists.find((l) => l.list_type_id === id);
+                    if (picked?.is_append_only) setReplaceMode(false);
                     setShowNewList(false);
                   }}
                   className="flex-1 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                 >
                   <option value="">— Select list type —</option>
                   {lists.map((l) => (
-                    <option key={l.LIST_TYPE_ID} value={l.LIST_TYPE_ID}>
-                      {l.LIST_NAME}
+                    <option key={l.list_type_id} value={l.list_type_id}>
+                      {l.list_name}
                     </option>
                   ))}
                 </select>
@@ -413,7 +413,7 @@ export default function UploadPage() {
               disabled={uploading || !selectedListId}
               className="bg-blue-600 text-white rounded-lg py-3 font-semibold text-sm hover:bg-blue-700 disabled:opacity-40 transition-colors"
             >
-              {uploading ? "Uploading…" : `Upload to ${lists.find(l => l.LIST_TYPE_ID === selectedListId)?.LIST_NAME ?? "selected list"}`}
+              {uploading ? "Uploading…" : `Upload to ${lists.find(l => l.list_type_id === selectedListId)?.list_name ?? "selected list"}`}
             </button>
           </>
         )}

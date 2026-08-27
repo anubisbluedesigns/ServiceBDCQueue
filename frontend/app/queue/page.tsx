@@ -11,11 +11,11 @@ import AgentStatusBar from "@/components/AgentStatusBar";
 import StoreSwitcher from "@/components/StoreSwitcher";
 
 interface ListType {
-  LIST_TYPE_ID: number;
-  LIST_CODE: string;
-  LIST_NAME: string;
-  AVAILABLE_RECORDS: number;
-  TOTAL_RECORDS: number;
+  list_type_id: number;
+  list_code: string;
+  list_name: string;
+  available_count: number;
+  total_count: number;
 }
 
 interface ContactHistory {
@@ -123,7 +123,7 @@ export default function QueuePage() {
     if (!agent) return;
     api.get("/queue/lists").then((res) => {
       setLists(res.data);
-      if (res.data.length > 0) setSelectedList(res.data[0].LIST_TYPE_ID);
+      if (res.data.length > 0) setSelectedList(res.data[0].list_type_id);
     });
   }, [agent]);
 
@@ -228,7 +228,7 @@ export default function QueuePage() {
 
   if (isLoading || !agent) return null;
 
-  const activeList = lists.find((l) => l.LIST_TYPE_ID === selectedList);
+  const activeList = lists.find((l) => l.list_type_id === selectedList);
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -278,18 +278,18 @@ export default function QueuePage() {
           <div className="flex flex-wrap gap-2">
             {lists.map((l) => (
               <button
-                key={l.LIST_TYPE_ID}
-                onClick={() => setSelectedList(l.LIST_TYPE_ID)}
+                key={l.list_type_id}
+                onClick={() => setSelectedList(l.list_type_id)}
                 className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
-                  selectedList === l.LIST_TYPE_ID
+                  selectedList === l.list_type_id
                     ? "bg-blue-600 text-white"
                     : "bg-gray-100 text-gray-700 hover:bg-gray-200"
                 }`}
               >
-                {l.LIST_NAME}
-                {l.TOTAL_RECORDS > 0 && (
+                {l.list_name}
+                {l.total_count > 0 && (
                   <span className="ml-1.5 opacity-70 text-xs">
-                    {l.AVAILABLE_RECORDS}/{l.TOTAL_RECORDS}
+                    {l.available_count}/{l.total_count}
                   </span>
                 )}
               </button>
@@ -641,7 +641,7 @@ export default function QueuePage() {
 
         {!fetching && !record && activeList && (
           <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
-            <p className="font-medium">No records available on {activeList.LIST_NAME}</p>
+            <p className="font-medium">No records available on {activeList.list_name}</p>
             <p className="text-sm mt-1">All contacts are either suppressed or at their call interval.</p>
           </div>
         )}
