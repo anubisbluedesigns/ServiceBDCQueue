@@ -125,45 +125,48 @@ def agent_dashboard(
         )
         month_team = cur.fetchone()
 
-        # List progress bars — calls per list per agent vs team total today
+        # List progress bars — pre-aggregate each table separately to avoid cross-join explosion
         cur.execute(
             """
+            WITH record_counts AS (
+                SELECT rlm.list_type_id, COUNT(DISTINCT r.record_id) AS total_records
+                FROM record_list_membership rlm
+                JOIN records r ON rlm.record_id = r.record_id
+                WHERE rlm.is_active = TRUE
+                  AND r.store_id = %s
+                  AND r.is_suppressed = FALSE
+                GROUP BY rlm.list_type_id
+            ),
+            call_counts AS (
+                SELECT
+                    list_type_id,
+                    COUNT(*)                                                              AS team_calls_today,
+                    COUNT(CASE WHEN agent_id = %s                          THEN 1 END)   AS agent_calls_today,
+                    COUNT(CASE WHEN agent_id = %s
+                                AND disposition = 'Set Appointment'        THEN 1 END)   AS agent_appts_today
+                FROM contact_log
+                WHERE store_id       = %s
+                  AND is_auto        = FALSE
+                  AND logged_at::DATE = CURRENT_DATE
+                GROUP BY list_type_id
+            )
             SELECT
                 ltc.list_type_id,
                 ltc.list_code,
                 ltc.list_name,
                 ltc.priority_order,
-                COUNT(DISTINCT r.record_id)                                    AS total_records,
-                COUNT(DISTINCT CASE
-                    WHEN cl.logged_at::DATE = CURRENT_DATE
-                     AND cl.is_auto = FALSE
-                    THEN cl.log_id END)                                        AS team_calls_today,
-                COUNT(DISTINCT CASE
-                    WHEN cl.agent_id = %s
-                     AND cl.logged_at::DATE = CURRENT_DATE
-                     AND cl.is_auto = FALSE
-                    THEN cl.log_id END)                                        AS agent_calls_today,
-                COUNT(DISTINCT CASE
-                    WHEN cl.agent_id = %s
-                     AND cl.disposition = 'Set Appointment'
-                     AND cl.logged_at::DATE = CURRENT_DATE
-                    THEN cl.log_id END)                                        AS agent_appts_today
+                COALESCE(rc.total_records, 0)      AS total_records,
+                COALESCE(cc.team_calls_today, 0)   AS team_calls_today,
+                COALESCE(cc.agent_calls_today, 0)  AS agent_calls_today,
+                COALESCE(cc.agent_appts_today, 0)  AS agent_appts_today
             FROM list_type_config ltc
-            LEFT JOIN record_list_membership rlm
-                      ON ltc.list_type_id = rlm.list_type_id AND rlm.is_active = TRUE
-            LEFT JOIN records r
-                      ON rlm.record_id = r.record_id
-                     AND r.store_id = %s
-                     AND r.is_suppressed = FALSE
-            LEFT JOIN contact_log cl
-                      ON cl.list_type_id = ltc.list_type_id
-                     AND cl.store_id = %s
+            LEFT JOIN record_counts rc ON ltc.list_type_id = rc.list_type_id
+            LEFT JOIN call_counts   cc ON ltc.list_type_id = cc.list_type_id
             WHERE ltc.store_id  = %s
               AND ltc.is_active = TRUE
-            GROUP BY 1, 2, 3, 4
             ORDER BY ltc.priority_order
             """,
-            (agent_id, agent_id, store_id, store_id, store_id),
+            (store_id, agent_id, agent_id, store_id, store_id),
         )
         list_progress = cur.fetchall()
 
