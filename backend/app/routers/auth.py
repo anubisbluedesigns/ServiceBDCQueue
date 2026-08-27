@@ -79,22 +79,22 @@ def google_login(body: GoogleTokenRequest):
         )
 
     token = create_jwt(
-        agent_id=agent["AGENT_ID"],
-        email=agent["EMAIL"],
-        role=agent["ROLE"],
-        store_id=agent["STORE_ID"],
+        agent_id=agent["agent_id"],
+        email=agent["email"],
+        role=agent["role"],
+        store_id=agent["store_id"],
     )
 
     return LoginResponse(
         access_token=token,
-        agent_id=agent["AGENT_ID"],
-        name=f"{agent['FIRST_NAME']} {agent['LAST_NAME']}",
-        email=agent["EMAIL"],
-        role=agent["ROLE"],
-        store_id=agent["STORE_ID"],
-        store_name=agent["STORE_NAME"],
-        store_code=agent["STORE_CODE"],
-        is_spanish=agent["IS_SPANISH"],
+        agent_id=agent["agent_id"],
+        name=f"{agent['first_name']} {agent['last_name']}",
+        email=agent["email"],
+        role=agent["role"],
+        store_id=agent["store_id"],
+        store_name=agent["store_name"],
+        store_code=agent["store_code"],
+        is_spanish=agent["is_spanish"],
     )
 
 
@@ -147,7 +147,7 @@ def switch_store(body: SwitchStoreRequest, agent: dict = Depends(require_manager
         email=agent["email"],
         role=agent["role"],
         store_id=body.store_id,
-        store_name=store["STORE_NAME"],
-        store_code=store["STORE_CODE"],
+        store_name=store["store_name"],
+        store_code=store["store_code"],
         is_spanish=agent.get("is_spanish", False),
     )

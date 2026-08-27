@@ -66,7 +66,7 @@ def get_dnc_list(
             """,
             (store_id,) + search_params,
         )
-        total = cur.fetchone()["TOTAL"]
+        total = cur.fetchone()["total"]
 
     return {"records": records, "total": total, "page": page, "page_size": page_size}
 
@@ -162,7 +162,7 @@ def remove_from_dnc(
         if not row:
             raise HTTPException(status_code=404, detail="DNC entry not found")
 
-        vin = row["VIN"]
+        vin = row["vin"]
         cur.execute(
             """
             UPDATE dnc
