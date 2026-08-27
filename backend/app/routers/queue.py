@@ -85,13 +85,10 @@ def _get_active_lists(cursor, record_id: int, store_id: int = None) -> list[dict
     )
     list_rows = cursor.fetchall()
 
-    # Use the record's own store_id for recall lookups — the list config store_id
-    # can point to the wrong store if lists are shared or misconfigured.
     if store_id is None and list_rows:
-        store_id = list_rows[0]["STORE_ID"]
-    recall_store_ids = [store_id] if store_id and any(r["LIST_CODE"] == "RECALL" for r in list_rows) else []
+        store_id = list_rows[0]["store_id"]
+    recall_store_ids = [store_id] if store_id and any(r["list_code"] == "RECALL" for r in list_rows) else []
 
-    # Fetch ALL recall_reference rows for those stores in one query
     recall_by_store: dict = {}
     if recall_store_ids:
         placeholders = ", ".join(["%s"] * len(recall_store_ids))
@@ -106,18 +103,18 @@ def _get_active_lists(cursor, record_id: int, store_id: int = None) -> list[dict
             recall_store_ids,
         )
         for rc in cursor.fetchall():
-            sid = rc["STORE_ID"]
+            sid = rc["store_id"]
             recall_by_store.setdefault(sid, []).append({
-                "campaign_code":  rc["CAMPAIGN_CODE"],
-                "procedure_code": rc["PROCEDURE_CODE"],
-                "recall_type":    rc["RECALL_TYPE"],
-                "recall_status":  rc["RECALL_STATUS"],
-                "description":    rc["DESCRIPTION"],
+                "campaign_code":  rc["campaign_code"],
+                "procedure_code": rc["procedure_code"],
+                "recall_type":    rc["recall_type"],
+                "recall_status":  rc["recall_status"],
+                "description":    rc["description"],
             })
 
     rows = []
     for r in list_rows:
-        raw_lsd = r["LIST_SPECIFIC_DATA"]
+        raw_lsd = r["list_specific_data"]
         if isinstance(raw_lsd, str):
             try:
                 lsd = _json.loads(raw_lsd)
@@ -129,18 +126,17 @@ def _get_active_lists(cursor, record_id: int, store_id: int = None) -> list[dict
             lsd = {}
 
         entry = {
-            "list_type_id": r["LIST_TYPE_ID"],
-            "list_code": r["LIST_CODE"],
-            "list_name": r["LIST_NAME"],
+            "list_type_id": r["list_type_id"],
+            "list_code": r["list_code"],
+            "list_name": r["list_name"],
             "list_specific_data": lsd,
         }
-        if r["LIST_CODE"] == "RECALL":
-            all_recalls = recall_by_store.get(r["STORE_ID"], [])
+        if r["list_code"] == "RECALL":
+            all_recalls = recall_by_store.get(r["store_id"], [])
             campaigns = lsd.get("_recall_campaigns") if lsd else None
             if campaigns:
                 entry["recalls"] = [rc for rc in all_recalls if rc["campaign_code"] in campaigns]
             else:
-                # No per-record campaign codes stored — don't dump all store recalls
                 entry["recalls"] = []
                 entry["recalls_unspecified"] = True
         rows.append(entry)
@@ -151,7 +147,7 @@ def _get_contact_history(cursor, record_id: int) -> list[ContactHistoryItem]:
     cursor.execute(
         """
         SELECT cl.log_id,
-               cl.logged_at::VARCHAR         AS logged_at,
+               cl.logged_at::TEXT             AS logged_at,
                a.first_name || ' ' || a.last_name AS agent_name,
                cl.disposition,
                cl.notes,
@@ -167,12 +163,12 @@ def _get_contact_history(cursor, record_id: int) -> list[ContactHistoryItem]:
     )
     return [
         ContactHistoryItem(
-            log_id=r["LOG_ID"],
-            logged_at=r["LOGGED_AT"],
-            agent_name=r["AGENT_NAME"],
-            disposition=r["DISPOSITION"],
-            notes=r["NOTES"],
-            list_name=r["LIST_NAME"],
+            log_id=r["log_id"],
+            logged_at=r["logged_at"],
+            agent_name=r["agent_name"],
+            disposition=r["disposition"],
+            notes=r["notes"],
+            list_name=r["list_name"],
         )
         for r in cursor.fetchall()
     ]
@@ -186,12 +182,12 @@ def _has_recent_sales_activity(cursor, vin: str, store_id: int) -> bool:
         WHERE  vin = %s
           AND  store_id = %s
           AND  sales_rep IS NOT NULL
-          AND  import_date >= DATEADD('day', -30, CURRENT_DATE)
+          AND  import_date >= CURRENT_DATE - interval '30 days'
         """,
         (vin, store_id),
     )
     row = cursor.fetchone()
-    return (row["CNT"] or 0) > 0
+    return (row["cnt"] or 0) > 0
 
 
 def _suppress_record(cursor, record_id: int, store_id: int,
@@ -200,7 +196,7 @@ def _suppress_record(cursor, record_id: int, store_id: int,
     if until_date:
         suppressed_until = f"'{until_date}'::DATE"
     elif days:
-        suppressed_until = f"DATEADD('day', {days}, CURRENT_DATE)"
+        suppressed_until = f"CURRENT_DATE + interval '{days} days'"
     else:
         suppressed_until = "NULL"
     cursor.execute(
@@ -252,7 +248,7 @@ def get_next_record(
         config = cur.fetchone()
         if not config:
             raise HTTPException(status_code=404, detail="List type not found")
-        min_days = config["MIN_DAYS_BETWEEN_CALLS"]
+        min_days = config["min_days_between_calls"]
 
         # Queue position counter
         cur.execute(
@@ -268,7 +264,7 @@ def get_next_record(
             """,
             (store_id, list_type_id),
         )
-        queue_total = cur.fetchone()["TOTAL"]
+        queue_total = cur.fetchone()["total"]
 
         # Next record: not DNC, not suppressed, outside call interval
         # Spanish-flagged records float to top when agent is Spanish-capable
@@ -295,7 +291,7 @@ def get_next_record(
                    r.is_spanish,
                    r.is_dnc,
                    lc.last_called,
-                   DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) AS days_since
+                   FLOOR(EXTRACT(epoch FROM (CURRENT_TIMESTAMP - lc.last_called)) / 86400)::INTEGER AS days_since
             FROM   records r
             JOIN   record_list_membership rlm
                    ON r.record_id = rlm.record_id AND rlm.is_active = TRUE
@@ -305,17 +301,17 @@ def get_next_record(
               AND  r.is_dnc          = FALSE
               AND  r.is_suppressed   = FALSE
               AND (lc.last_called IS NULL
-                   OR DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) >= %s)
+                   OR EXTRACT(epoch FROM (CURRENT_TIMESTAMP - lc.last_called)) / 86400 >= %s)
               AND  r.record_id NOT IN (
                    SELECT record_id FROM auto_suppressions
                    WHERE  store_id   = %s
                      AND  is_active  = TRUE
-                     AND  (suppressed_until IS NULL OR suppressed_until > CURRENT_TIMESTAMP)
+                     AND  (suppressed_until IS NULL OR suppressed_until > CURRENT_DATE)
               )
               AND  r.record_id NOT IN (
                    SELECT record_id FROM queue_claims
                    WHERE  store_id  = %s
-                     AND  claimed_at > DATEADD('minute', -20, CURRENT_TIMESTAMP)
+                     AND  claimed_at > CURRENT_TIMESTAMP - interval '20 minutes'
               )
             ORDER  BY r.is_spanish {spanish_sort},
                       lc.last_called ASC NULLS FIRST
@@ -330,12 +326,9 @@ def get_next_record(
                 detail="No records available in queue right now",
             )
 
-        record_id = row["RECORD_ID"]
+        record_id = row["record_id"]
 
-        # Claim this record atomically. INSERT fails on duplicate (unique constraint
-        # on record_id) if another agent claimed the same record in the same instant.
-        # On collision, refresh the claim timestamp if we already own it; otherwise
-        # raise 409 so the frontend retries immediately.
+        # Claim this record atomically.
         try:
             cur.execute(
                 """
@@ -345,14 +338,12 @@ def get_next_record(
                 (record_id, agent_id, store_id),
             )
         except Exception:
-            # Check if we already own this claim (same agent re-fetching)
             cur.execute(
                 "SELECT agent_id FROM queue_claims WHERE record_id = %s",
                 (record_id,),
             )
             existing = cur.fetchone()
-            if existing and existing["AGENT_ID"] == int(agent_id):
-                # Refresh our own claim timestamp
+            if existing and existing["agent_id"] == int(agent_id):
                 cur.execute(
                     "UPDATE queue_claims SET claimed_at = CURRENT_TIMESTAMP WHERE record_id = %s",
                     (record_id,),
@@ -364,7 +355,7 @@ def get_next_record(
                 )
         active_lists = _get_active_lists(cur, record_id, store_id)
         contact_history = _get_contact_history(cur, record_id)
-        sales_activity = _has_recent_sales_activity(cur, row["VIN"], store_id)
+        sales_activity = _has_recent_sales_activity(cur, row["vin"], store_id)
 
         # Queue position (rank of this record)
         cur.execute(
@@ -388,37 +379,36 @@ def get_next_record(
                   AND  r.is_dnc         = FALSE
                   AND  r.is_suppressed  = FALSE
                   AND (lc.last_called IS NULL
-                       OR DATEDIFF('day', lc.last_called, CURRENT_TIMESTAMP) >= %s)
+                       OR EXTRACT(epoch FROM (CURRENT_TIMESTAMP - lc.last_called)) / 86400 >= %s)
             )
             SELECT pos FROM ranked WHERE record_id = %s
             """,
             (store_id, list_type_id, min_days, record_id),
         )
         pos_row = cur.fetchone()
-        queue_position = pos_row["POS"] if pos_row else 1
+        queue_position = pos_row["pos"] if pos_row else 1
 
-        # Last contact info
         last_contact = contact_history[0] if contact_history else None
 
         return QueueRecord(
             record_id=record_id,
             store_id=store_id,
-            vin=row["VIN"],
-            customer_first=row["CUSTOMER_FIRST"],
-            customer_last=row["CUSTOMER_LAST"],
-            phone_primary=row["PHONE_PRIMARY"],
-            phone_cell=row["PHONE_CELL"],
-            email=row["EMAIL"],
-            vehicle_year=row["VEHICLE_YEAR"],
-            vehicle_make=row["VEHICLE_MAKE"],
-            vehicle_model=row["VEHICLE_MODEL"],
-            is_spanish=row["IS_SPANISH"],
-            is_dnc=row["IS_DNC"],
+            vin=row["vin"],
+            customer_first=row["customer_first"],
+            customer_last=row["customer_last"],
+            phone_primary=row["phone_primary"],
+            phone_cell=row["phone_cell"],
+            email=row["email"],
+            vehicle_year=row["vehicle_year"],
+            vehicle_make=row["vehicle_make"],
+            vehicle_model=row["vehicle_model"],
+            is_spanish=row["is_spanish"],
+            is_dnc=row["is_dnc"],
             active_lists=active_lists,
             last_contacted_at=last_contact.logged_at if last_contact else None,
             last_disposition=last_contact.disposition if last_contact else None,
             last_contacted_by=last_contact.agent_name if last_contact else None,
-            days_since_contact=row["DAYS_SINCE"],
+            days_since_contact=row["days_since"],
             sales_activity=sales_activity,
             contact_history=contact_history,
             queue_position=queue_position,
@@ -439,16 +429,14 @@ def log_call(
     next_available = None
 
     with get_cursor() as cur:
-        # Verify record belongs to this agent's store
         cur.execute(
             "SELECT store_id, vin FROM records WHERE record_id = %s",
             (body.record_id,),
         )
         record = cur.fetchone()
-        if not record or record["STORE_ID"] != store_id:
+        if not record or record["store_id"] != store_id:
             raise HTTPException(status_code=404, detail="Record not found")
 
-        # Find all active lists this record is on
         cur.execute(
             """
             SELECT list_type_id FROM record_list_membership
@@ -456,14 +444,10 @@ def log_call(
             """,
             (body.record_id,),
         )
-        all_list_type_ids = [r["LIST_TYPE_ID"] for r in cur.fetchall()]
-        # Always include the list being worked, even if membership is stale
+        all_list_type_ids = [r["list_type_id"] for r in cur.fetchall()]
         if body.list_type_id not in all_list_type_ids:
             all_list_type_ids.append(body.list_type_id)
 
-        # Insert contact log entry for every active list simultaneously.
-        # is_primary_log=TRUE only for the list being worked — secondary copies
-        # are excluded from call counts so multi-list records don't inflate stats.
         for ltid in all_list_type_ids:
             cur.execute(
                 """
@@ -481,7 +465,6 @@ def log_call(
                 ),
             )
 
-        # Get the log_id for the primary list (used for appointment linking)
         cur.execute(
             """
             SELECT MAX(log_id) AS log_id FROM contact_log
@@ -489,12 +472,8 @@ def log_call(
             """,
             (body.record_id, agent_id, body.list_type_id),
         )
-        log_id = cur.fetchone()["LOG_ID"]
+        log_id = cur.fetchone()["log_id"]
 
-        # Terminal dispositions: deactivate this list membership so the record
-        # doesn't resurface until the next upload cycle.
-        # No separate auto_suppression needed — is_active=FALSE is the gate,
-        # and a suppression would survive re-uploads and block the whole list.
         TERMINAL_DISPOSITIONS = {"Completed", "Appt Exists / Already Done", "Set Appointment", "Elsewhere/Self"}
         if body.disposition in TERMINAL_DISPOSITIONS:
             cur.execute(
@@ -506,7 +485,6 @@ def log_call(
                 (body.record_id,),
             )
 
-        # Create appointment record if disposition is Set Appointment
         if body.disposition == "Set Appointment" and body.appointment_dt:
             cur.execute(
                 """
@@ -518,7 +496,6 @@ def log_call(
                  body.appointment_dt, body.appt_type or "Main Shop"),
             )
 
-        # Handle suppression dispositions
         if body.disposition == "ON DNC LIST":
             _suppress_record(cur, body.record_id, store_id, "dnc", "agent_disposition")
             suppressed = True
@@ -533,19 +510,16 @@ def log_call(
                 _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition",
                                  until_date=body.follow_up_date)
             else:
-                # No date provided — suppress for 30 days by default
                 _suppress_record(cur, body.record_id, store_id, "follow_up", "agent_disposition", days=30)
             suppressed = True
 
         elif body.disposition == "Skipped":
-            # Suppress for 1 day so record returns tomorrow
             _suppress_record(cur, body.record_id, store_id, "call_interval", "queue_rule", days=1)
 
         elif body.disposition in TERMINAL_DISPOSITIONS:
-            pass  # membership deactivated above; no suppression row needed
+            pass
 
         else:
-            # Per-disposition floor: minimum days regardless of list config
             DISPOSITION_FLOOR = {
                 "Set Appointment":            30,
                 "Completed":                  30,
@@ -562,8 +536,6 @@ def log_call(
             }
             floor = DISPOSITION_FLOOR.get(body.disposition, 0)
 
-            # Use MAX min_days across ALL active lists this record belongs to
-            # so one call satisfies the strictest suppression rule across all lists.
             cur.execute(
                 """
                 SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
@@ -574,26 +546,24 @@ def log_call(
                 (body.record_id,),
             )
             cfg = cur.fetchone()
-            list_days = cfg["MAX_DAYS"] if cfg else 0
+            list_days = cfg["max_days"] if cfg else 0
             days = max(list_days or 0, floor)
             if days < 1:
-                days = 1  # always suppress at minimum 1 day after any contact
+                days = 1
             _suppress_record(
                 cur, body.record_id, store_id,
                 "call_interval", "queue_rule", days=days,
             )
             cur.execute(
-                f"SELECT DATEADD('day', {days}, CURRENT_DATE)::VARCHAR AS next_date"
+                f"SELECT (CURRENT_DATE + interval '{days} days')::TEXT AS next_date"
             )
-            next_available = cur.fetchone()["NEXT_DATE"]
+            next_available = cur.fetchone()["next_date"]
 
-        # Release queue claim so record moves on appropriately
         cur.execute(
             "DELETE FROM queue_claims WHERE record_id = %s",
             (body.record_id,),
         )
 
-        # Spanish flag update
         if body.is_spanish:
             cur.execute(
                 "UPDATE records SET is_spanish = TRUE WHERE record_id = %s",
@@ -625,14 +595,14 @@ def lookup_phone(
                 r.record_id, r.customer_first, r.customer_last,
                 r.phone_primary, r.phone_cell,
                 r.vehicle_year, r.vehicle_make, r.vehicle_model, r.vin,
-                LISTAGG(ltc.list_name, ', ') WITHIN GROUP (ORDER BY ltc.list_name) AS active_lists
+                STRING_AGG(ltc.list_name, ', ' ORDER BY ltc.list_name) AS active_lists
             FROM records r
             JOIN record_list_membership rlm ON rlm.record_id = r.record_id AND rlm.is_active = TRUE
             JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
             WHERE r.store_id = %s
               AND (
-                REGEXP_REPLACE(r.phone_primary, '[^0-9]', '') LIKE '%%' || %s || '%%'
-                OR REGEXP_REPLACE(r.phone_cell, '[^0-9]', '') LIKE '%%' || %s || '%%'
+                REGEXP_REPLACE(r.phone_primary, '[^0-9]', '', 'g') LIKE '%%' || %s || '%%'
+                OR REGEXP_REPLACE(r.phone_cell, '[^0-9]', '', 'g') LIKE '%%' || %s || '%%'
               )
             GROUP BY r.record_id, r.customer_first, r.customer_last,
                      r.phone_primary, r.phone_cell,
@@ -645,12 +615,11 @@ def lookup_phone(
         if not row:
             return {"record": None}
         record = dict(row)
-        # Check if any outbound attempt exists so the UI can label this as a callback
         cur.execute(
             "SELECT 1 FROM contact_log WHERE record_id = %s AND call_direction = 'outbound' LIMIT 1",
-            (record["RECORD_ID"],),
+            (record["record_id"],),
         )
-        record["HAS_PRIOR_OUTBOUND"] = cur.fetchone() is not None
+        record["has_prior_outbound"] = cur.fetchone() is not None
     return {"record": record}
 
 
@@ -680,7 +649,6 @@ def log_inbound(
         "Guest Hung Up", "Follow Up Promised", "Not Needed Yet", "Not Due",
         "Declined Appointment", "Elsewhere/Self",
         "ON DNC LIST", "Moved", "NO LONGER OWNS", "Spoke to Customer",
-        # Legacy values kept for backward compatibility
         "Wrong Number", "Already Scheduled", "Declined", "Not Interested",
     }
     if body.disposition not in VALID:
@@ -689,13 +657,10 @@ def log_inbound(
     record_id = body.record_id
 
     with get_cursor() as cur:
-        # If linked to a record, log against all active lists (same as outbound)
         if record_id:
             if body.direction == 'outbound':
-                # Agent explicitly chose outbound — honour it directly
                 direction = 'outbound'
             else:
-                # Inbound: credit as callback only if a prior outbound attempt exists
                 cur.execute(
                     """
                     SELECT 1 FROM contact_log
@@ -711,7 +676,7 @@ def log_inbound(
                 "SELECT list_type_id FROM record_list_membership WHERE record_id = %s AND is_active = TRUE",
                 (record_id,),
             )
-            list_type_ids = [r["LIST_TYPE_ID"] for r in cur.fetchall()] or [None]
+            list_type_ids = [r["list_type_id"] for r in cur.fetchall()] or [None]
             for ltid in list_type_ids:
                 cur.execute(
                     """
@@ -725,7 +690,6 @@ def log_inbound(
                      body.disposition, body.notes, direction,
                      body.customer_name, body.phone, body.email),
                 )
-            # Apply suppression respecting list config min_days, same as outbound log_call
             SUPPRESS_FLOOR = {
                 "Set Appointment": 30, "Completed": 30,
                 "Appt Exists / Already Done": 14,
@@ -736,7 +700,6 @@ def log_inbound(
             }
             floor = SUPPRESS_FLOOR.get(body.disposition, 0)
             if floor > 0:
-                # Look up the highest min_days across all active lists for this record
                 cur.execute(
                     """
                     SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
@@ -747,13 +710,13 @@ def log_inbound(
                     (record_id,),
                 )
                 cfg = cur.fetchone()
-                list_days = cfg["MAX_DAYS"] if cfg else 0
+                list_days = cfg["max_days"] if cfg else 0
                 days = max(list_days or 0, floor)
                 cur.execute(
                     """
                     INSERT INTO auto_suppressions
                         (record_id, store_id, reason, suppressed_until, source, is_active)
-                    VALUES (%s, %s, 'call_interval', DATEADD('day', %s, CURRENT_DATE), 'agent_disposition', TRUE)
+                    VALUES (%s, %s, 'call_interval', CURRENT_DATE + (%s * interval '1 day'), 'agent_disposition', TRUE)
                     """,
                     (record_id, store_id, days),
                 )
@@ -778,7 +741,7 @@ def log_inbound(
             """,
             (agent_id, store_id),
         )
-        log_id = cur.fetchone()["LOG_ID"]
+        log_id = cur.fetchone()["log_id"]
 
         if body.disposition == "Set Appointment" and body.appointment_dt:
             cur.execute(
@@ -792,7 +755,6 @@ def log_inbound(
             )
 
     return {"log_id": log_id, "message": "Inbound call logged"}
-
 
 
 @router.get("/lists")

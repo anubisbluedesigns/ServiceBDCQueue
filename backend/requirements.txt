@@ -1,10 +1,10 @@
 fastapi==0.111.0
 uvicorn[standard]==0.29.0
-snowflake-connector-python==3.10.0
-cryptography==42.0.7
+psycopg2-binary==2.9.9
 pydantic==2.7.1
 pydantic-settings==2.2.1
 python-jose[cryptography]==3.3.0
+cryptography==42.0.7
 google-auth==2.29.0
 google-auth-oauthlib==1.2.0
 httpx==0.27.0

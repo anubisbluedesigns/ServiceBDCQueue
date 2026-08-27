@@ -8,14 +8,8 @@ class Settings(BaseSettings):
     environment: str = "development"
     frontend_url: str = "http://localhost:3000"
 
-    # Snowflake
-    snowflake_account: str
-    snowflake_user: str
-    snowflake_private_key_pem: str      # full PEM content of rsa_key.p8
-    snowflake_database: str = "CALL_LOGGER_DB"
-    snowflake_schema: str = "SERVICE_BDC"
-    snowflake_warehouse: str
-    snowflake_role: str = "SYSADMIN"
+    # Database (Supabase PostgreSQL)
+    database_url: str
 
     # Google OAuth
     google_client_id: str

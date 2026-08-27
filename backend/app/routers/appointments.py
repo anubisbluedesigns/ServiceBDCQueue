@@ -45,7 +45,7 @@ def list_appointments(
         filters.append("a.appointment_dt >= %s")
         params.append(date_from)
     if date_to:
-        filters.append("a.appointment_dt < DATEADD('day', 1, %s::DATE)")
+        filters.append("a.appointment_dt < %s::DATE + interval '1 day'")
         params.append(date_to)
     if agent_id:
         filters.append("a.agent_id = %s")
@@ -66,12 +66,12 @@ def list_appointments(
                 a.appointment_id,
                 a.log_id,
                 a.record_id,
-                a.appointment_dt::VARCHAR      AS appointment_dt,
+                a.appointment_dt::TEXT         AS appointment_dt,
                 a.appt_type,
                 a.show_status,
                 a.notes,
-                a.created_at::VARCHAR          AS created_at,
-                a.marked_at::VARCHAR           AS marked_at,
+                a.created_at::TEXT             AS created_at,
+                a.marked_at::TEXT              AS marked_at,
                 COALESCE(r.customer_first, cl.customer_name_override)  AS customer_first,
                 COALESCE(r.customer_last,  CASE WHEN r.record_id IS NULL THEN NULL ELSE '' END) AS customer_last,
                 COALESCE(r.phone_primary,  cl.phone_override)           AS phone_primary,
@@ -119,7 +119,7 @@ def mark_appointment(
             (appointment_id,),
         )
         row = cur.fetchone()
-        if not row or row["STORE_ID"] != store_id:
+        if not row or row["store_id"] != store_id:
             raise HTTPException(status_code=404, detail="Appointment not found")
 
         cur.execute(
@@ -149,7 +149,7 @@ def delete_appointment(
             (appointment_id,),
         )
         row = cur.fetchone()
-        if not row or row["STORE_ID"] != store_id:
+        if not row or row["store_id"] != store_id:
             raise HTTPException(status_code=404, detail="Appointment not found")
         cur.execute(
             "DELETE FROM appointments WHERE appointment_id = %s",
@@ -171,7 +171,7 @@ def reschedule_appointment(
             (appointment_id,),
         )
         row = cur.fetchone()
-        if not row or row["STORE_ID"] != store_id:
+        if not row or row["store_id"] != store_id:
             raise HTTPException(status_code=404, detail="Appointment not found")
 
         cur.execute(
@@ -220,36 +220,44 @@ def upsert_goal(
 ):
     store_id = agent["store_id"]
     agent_id = int(agent["sub"])
-
     target_agent_id = body.agent_id  # None = store-wide, set = per-agent
 
     with get_cursor() as cur:
-        cur.execute(
-            """
-            MERGE INTO goals AS tgt
-            USING (
-                SELECT %s AS store_id, %s::DATE AS goal_month,
-                       %s AS agent_id
-            ) AS src
-            ON tgt.store_id   = src.store_id
-           AND tgt.goal_month = src.goal_month
-           AND COALESCE(tgt.agent_id, -1) = COALESCE(src.agent_id, -1)
-            WHEN MATCHED THEN UPDATE SET
-                outbound_goal  = COALESCE(%s, tgt.outbound_goal),
-                appt_set_goal  = COALESCE(%s, tgt.appt_set_goal),
-                appt_show_goal = COALESCE(%s, tgt.appt_show_goal),
-                updated_at     = CURRENT_TIMESTAMP
-            WHEN NOT MATCHED THEN INSERT
-                (store_id, goal_month, agent_id, outbound_goal, appt_set_goal, appt_show_goal, created_by)
-            VALUES (%s, %s::DATE, %s, %s, %s, %s, %s)
-            """,
-            (
-                store_id, body.goal_month, target_agent_id,
-                body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
-                store_id, body.goal_month, target_agent_id,
-                body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
-                agent_id,
-            ),
-        )
+        if target_agent_id is None:
+            # Store-wide goal — unique on (store_id, goal_month) WHERE agent_id IS NULL
+            cur.execute(
+                """
+                INSERT INTO goals
+                    (store_id, goal_month, agent_id, outbound_goal, appt_set_goal, appt_show_goal, created_by)
+                VALUES (%s, %s::DATE, NULL, %s, %s, %s, %s)
+                ON CONFLICT (store_id, goal_month) WHERE agent_id IS NULL
+                DO UPDATE SET
+                    outbound_goal  = COALESCE(EXCLUDED.outbound_goal,  goals.outbound_goal),
+                    appt_set_goal  = COALESCE(EXCLUDED.appt_set_goal,  goals.appt_set_goal),
+                    appt_show_goal = COALESCE(EXCLUDED.appt_show_goal, goals.appt_show_goal),
+                    updated_at     = CURRENT_TIMESTAMP
+                """,
+                (store_id, body.goal_month,
+                 body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
+                 agent_id),
+            )
+        else:
+            # Per-agent goal — unique on (store_id, goal_month, agent_id) WHERE agent_id IS NOT NULL
+            cur.execute(
+                """
+                INSERT INTO goals
+                    (store_id, goal_month, agent_id, outbound_goal, appt_set_goal, appt_show_goal, created_by)
+                VALUES (%s, %s::DATE, %s, %s, %s, %s, %s)
+                ON CONFLICT (store_id, goal_month, agent_id) WHERE agent_id IS NOT NULL
+                DO UPDATE SET
+                    outbound_goal  = COALESCE(EXCLUDED.outbound_goal,  goals.outbound_goal),
+                    appt_set_goal  = COALESCE(EXCLUDED.appt_set_goal,  goals.appt_set_goal),
+                    appt_show_goal = COALESCE(EXCLUDED.appt_show_goal, goals.appt_show_goal),
+                    updated_at     = CURRENT_TIMESTAMP
+                """,
+                (store_id, body.goal_month, target_agent_id,
+                 body.outbound_goal, body.appt_set_goal, body.appt_show_goal,
+                 agent_id),
+            )
 
     return {"message": "Goal saved", "goal_month": body.goal_month}

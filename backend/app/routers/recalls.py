@@ -50,7 +50,7 @@ def get_recall_reference(
             SELECT recall_ref_id, campaign_code, procedure_code,
                    recall_type, recall_status, description,
                    time_estimate, scheduling_notes, other_notes,
-                   updated_at::VARCHAR AS updated_at
+                   updated_at::TEXT AS updated_at
             FROM   recall_reference
             WHERE  store_id = %s
               {search_filter}

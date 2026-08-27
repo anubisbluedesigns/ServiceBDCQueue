@@ -54,7 +54,7 @@ def verify_google_token(google_id_token: str) -> dict:
 
 
 def get_agent_by_email(email: str) -> Optional[dict]:
-    """Look up agent in Snowflake by email."""
+    """Look up agent in the database by email."""
     with get_cursor() as cur:
         cur.execute(
             """

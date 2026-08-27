@@ -53,7 +53,7 @@ def get_lists(agent: dict = Depends(require_agent)):
                     WHEN r.is_suppressed = FALSE
                      AND r.is_dnc = FALSE
                     THEN r.record_id END)        AS available_records,
-                MAX(lu.uploaded_at)::VARCHAR     AS last_uploaded
+                MAX(lu.uploaded_at)::TEXT        AS last_uploaded
             FROM list_type_config ltc
             LEFT JOIN record_list_membership rlm
                       ON ltc.list_type_id = rlm.list_type_id AND rlm.is_active = TRUE
@@ -88,7 +88,7 @@ def create_list_type(body: NewListTypeRequest, agent: dict = Depends(require_lea
             "SELECT MAX(list_type_id) AS id FROM list_type_config WHERE store_id = %s",
             (store_id,),
         )
-        new_id = cur.fetchone()["ID"]
+        new_id = cur.fetchone()["id"]
     return {"list_type_id": new_id, "list_name": body.list_name, "list_code": list_code}
 
 
@@ -132,7 +132,7 @@ def get_list_records(
                 r.phone_primary, r.phone_cell, r.vehicle_year,
                 r.vehicle_make, r.vehicle_model, r.is_spanish,
                 r.is_dnc, r.is_suppressed, r.suppression_reason,
-                lc.last_called::VARCHAR   AS last_contacted_at,
+                lc.last_called::TEXT   AS last_contacted_at,
                 lc.last_disposition,
                 rlm.list_specific_data
             FROM records r
@@ -149,7 +149,6 @@ def get_list_records(
         )
         records = cur.fetchall()
 
-        # Total count for pagination
         cur.execute(
             f"""
             SELECT COUNT(*) AS total
@@ -162,7 +161,7 @@ def get_list_records(
             """,
             (store_id, list_type_id) + search_params,
         )
-        total = cur.fetchone()["TOTAL"]
+        total = cur.fetchone()["total"]
 
     return {"records": records, "total": total, "page": page, "page_size": page_size}
 
@@ -219,7 +218,7 @@ def update_priority_order(
 
 
 @router.post("/new")
-def create_list_type(
+def create_list_type_form(
     list_name: str = Form(...),
     list_code: str = Form(...),
     priority_order: int = Form(...),
@@ -243,7 +242,7 @@ def create_list_type(
             "SELECT MAX(list_type_id) AS id FROM list_type_config WHERE store_id = %s",
             (store_id,),
         )
-        new_id = cur.fetchone()["ID"]
+        new_id = cur.fetchone()["id"]
     return {"message": "List type created", "list_type_id": new_id}
 
 
@@ -402,7 +401,6 @@ async def upload_confirm(
 ):
     """
     Step 2 of upload: process full CSV, upsert records, create memberships.
-    column_mapping is a JSON string sent from the frontend after lead confirms.
     """
     import json
     store_id = agent["store_id"]
@@ -433,7 +431,7 @@ async def upload_confirm(
             "SELECT MAX(upload_id) AS id FROM list_uploads WHERE store_id = %s",
             (store_id,),
         )
-        upload_id = cur.fetchone()["ID"]
+        upload_id = cur.fetchone()["id"]
 
         # Update header fingerprint on list config
         fingerprint = _fingerprint(list(df.columns))
@@ -466,7 +464,6 @@ async def upload_confirm(
         vin_col     = mapping.get("vin", "")
         mapped_cols = set(v for v in mapping.values() if v)
 
-        # Detect recall-specific columns — try multiple common aliases
         col_lower = {c.lower().strip(): c for c in df.columns}
 
         def _find_col(*aliases):
@@ -515,7 +512,6 @@ async def upload_confirm(
                 col = mapping.get(key, "")
                 return _safe(row.get(col)) if col else None
 
-            # Collect recall reference data and per-VIN campaign codes
             if is_recall_list:
                 campaign = _safe(row.get(recall_cols["campaign_code"])) if recall_cols["campaign_code"] else None
                 if campaign:
@@ -536,19 +532,15 @@ async def upload_confirm(
                     if campaign not in vin_campaigns[vin]:
                         vin_campaigns[vin].append(campaign)
 
-            # Extra fields exclude recall cols (they go to recall_reference)
             extra = {
                 str(c): _safe(v) for c, v in row.items()
                 if c not in mapped_cols and c not in recall_csv_cols
             }
-            # Carry list-specific mapped fields into extra for display on queue card
             if mapping.get("customer_type"):
                 extra["customer_type"] = gv("customer_type")
-            # Store campaign codes on the membership so we can filter per-customer
             if is_recall_list and vin in vin_campaigns:
                 extra["_recall_campaigns"] = vin_campaigns[vin]
 
-            # Recall lists are Subaru-specific — default blank make to SUBARU
             vehicle_make = gv("vehicle_make")
             if is_recall_list and not vehicle_make:
                 vehicle_make = "SUBARU"
@@ -564,8 +556,7 @@ async def upload_confirm(
                 json.dumps(extra),
             ))
 
-        # Deduplicate rows by VIN — keep last extra (has all campaigns collected so far)
-        # Re-process to accumulate all campaigns per VIN across multiple rows
+        # Deduplicate rows by VIN — merge campaign lists
         vin_extra = {}
         for r in rows:
             vin = r[0]
@@ -573,10 +564,9 @@ async def upload_confirm(
             if vin not in vin_extra:
                 vin_extra[vin] = extra_val
             else:
-                # Merge campaign lists
                 existing = vin_extra[vin].get("_recall_campaigns", [])
                 incoming = extra_val.get("_recall_campaigns", [])
-                merged = list(dict.fromkeys(existing + incoming))  # dedupe, preserve order
+                merged = list(dict.fromkeys(existing + incoming))
                 vin_extra[vin] = {**vin_extra[vin], "_recall_campaigns": merged}
 
         seen_vins = set()
@@ -585,12 +575,11 @@ async def upload_confirm(
             vin = r[0]
             if vin not in seen_vins:
                 seen_vins.add(vin)
-                # Replace extra with the fully merged version
                 deduped_rows.append(r[:11] + (json.dumps(vin_extra[vin]),))
 
         inserted = len(deduped_rows)
 
-        # Replace mode: deactivate all existing memberships for this list before re-adding
+        # Replace mode: deactivate all existing memberships for this list
         if is_replace:
             cur.execute(
                 """
@@ -606,21 +595,22 @@ async def upload_confirm(
             )
 
         if deduped_rows:
-            # Create temp staging table
+            # Create temp staging table (drop first in case of leftover from failed session)
+            cur.execute("DROP TABLE IF EXISTS tmp_upload")
             cur.execute("""
-                CREATE OR REPLACE TEMPORARY TABLE tmp_upload (
-                    vin             VARCHAR(17),
+                CREATE TEMP TABLE tmp_upload (
+                    vin             TEXT,
                     store_id        INTEGER,
-                    customer_first  VARCHAR,
-                    customer_last   VARCHAR,
-                    phone_primary   VARCHAR,
-                    phone_cell      VARCHAR,
-                    email           VARCHAR,
+                    customer_first  TEXT,
+                    customer_last   TEXT,
+                    phone_primary   TEXT,
+                    phone_cell      TEXT,
+                    email           TEXT,
                     vehicle_year    INTEGER,
-                    vehicle_make    VARCHAR,
-                    vehicle_model   VARCHAR,
+                    vehicle_make    TEXT,
+                    vehicle_model   TEXT,
                     vehicle_mileage INTEGER,
-                    extra_json      VARCHAR
+                    extra_json      TEXT
                 )
             """)
 
@@ -629,46 +619,34 @@ async def upload_confirm(
                 deduped_rows,
             )
 
-            # Bulk MERGE into records (deduplicate on VIN first)
+            # Upsert into records (requires UNIQUE constraint on vin, store_id)
             cur.execute("""
-                MERGE INTO records AS tgt
-                USING (
-                    SELECT
-                        t.vin, t.store_id,
-                        t.customer_first, t.customer_last,
-                        t.phone_primary, t.phone_cell, t.email,
-                        t.vehicle_year, t.vehicle_make, t.vehicle_model,
-                        t.vehicle_mileage,
-                        PARSE_JSON(t.extra_json) AS extra_fields,
-                        CASE WHEN d.dnc_id IS NOT NULL THEN TRUE ELSE FALSE END AS is_dnc
-                    FROM tmp_upload t
-                    LEFT JOIN dnc d
-                           ON d.vin = t.vin AND d.store_id = t.store_id AND d.is_active = TRUE
-                ) AS src
-                ON tgt.vin = src.vin AND tgt.store_id = src.store_id
-                WHEN MATCHED THEN UPDATE SET
-                    customer_first   = COALESCE(src.customer_first,   tgt.customer_first),
-                    customer_last    = COALESCE(src.customer_last,    tgt.customer_last),
-                    phone_primary    = COALESCE(src.phone_primary,    tgt.phone_primary),
-                    phone_cell       = COALESCE(src.phone_cell,       tgt.phone_cell),
-                    email            = COALESCE(src.email,            tgt.email),
-                    vehicle_year     = COALESCE(src.vehicle_year,     tgt.vehicle_year),
-                    vehicle_make     = COALESCE(src.vehicle_make,     tgt.vehicle_make),
-                    vehicle_model    = COALESCE(src.vehicle_model,    tgt.vehicle_model),
-                    vehicle_mileage  = COALESCE(src.vehicle_mileage,  tgt.vehicle_mileage),
-                    is_dnc           = src.is_dnc,
-                    last_updated_at  = CURRENT_TIMESTAMP
-                WHEN NOT MATCHED THEN INSERT (
+                INSERT INTO records (
                     store_id, vin, customer_first, customer_last,
                     phone_primary, phone_cell, email,
-                    vehicle_year, vehicle_make, vehicle_model,
-                    vehicle_mileage, is_dnc, extra_fields
-                ) VALUES (
-                    src.store_id, src.vin, src.customer_first, src.customer_last,
-                    src.phone_primary, src.phone_cell, src.email,
-                    src.vehicle_year, src.vehicle_make, src.vehicle_model,
-                    src.vehicle_mileage, src.is_dnc, src.extra_fields
+                    vehicle_year, vehicle_make, vehicle_model, vehicle_mileage,
+                    is_dnc, extra_fields
                 )
+                SELECT
+                    t.store_id, t.vin, t.customer_first, t.customer_last,
+                    t.phone_primary, t.phone_cell, t.email,
+                    t.vehicle_year, t.vehicle_make, t.vehicle_model, t.vehicle_mileage,
+                    CASE WHEN d.dnc_id IS NOT NULL THEN TRUE ELSE FALSE END,
+                    t.extra_json::jsonb
+                FROM tmp_upload t
+                LEFT JOIN dnc d ON d.vin = t.vin AND d.store_id = t.store_id AND d.is_active = TRUE
+                ON CONFLICT (vin, store_id) DO UPDATE SET
+                    customer_first   = COALESCE(EXCLUDED.customer_first,   records.customer_first),
+                    customer_last    = COALESCE(EXCLUDED.customer_last,    records.customer_last),
+                    phone_primary    = COALESCE(EXCLUDED.phone_primary,    records.phone_primary),
+                    phone_cell       = COALESCE(EXCLUDED.phone_cell,       records.phone_cell),
+                    email            = COALESCE(EXCLUDED.email,            records.email),
+                    vehicle_year     = COALESCE(EXCLUDED.vehicle_year,     records.vehicle_year),
+                    vehicle_make     = COALESCE(EXCLUDED.vehicle_make,     records.vehicle_make),
+                    vehicle_model    = COALESCE(EXCLUDED.vehicle_model,    records.vehicle_model),
+                    vehicle_mileage  = COALESCE(EXCLUDED.vehicle_mileage,  records.vehicle_mileage),
+                    is_dnc           = EXCLUDED.is_dnc,
+                    last_updated_at  = CURRENT_TIMESTAMP
             """)
 
             # Remove duplicate memberships for this list (keep most recent per record)
@@ -683,28 +661,21 @@ async def upload_confirm(
                   )
             """, {"list_type_id": list_type_id})
 
-            # Bulk MERGE into record_list_membership
+            # Upsert into record_list_membership (UNIQUE on record_id, list_type_id)
             cur.execute("""
-                MERGE INTO record_list_membership AS tgt
-                USING (
-                    SELECT r.record_id, %(list_type_id)s AS list_type_id, %(upload_id)s AS upload_id,
-                           PARSE_JSON(t.extra_json) AS list_specific_data
-                    FROM records r
-                    JOIN tmp_upload t ON r.vin = t.vin AND r.store_id = t.store_id
-                ) AS src
-                ON tgt.record_id = src.record_id AND tgt.list_type_id = src.list_type_id
-                WHEN MATCHED THEN UPDATE SET
-                    upload_id          = src.upload_id,
+                INSERT INTO record_list_membership
+                    (record_id, upload_id, list_type_id, is_active, list_specific_data)
+                SELECT r.record_id, %(upload_id)s, %(list_type_id)s, TRUE, t.extra_json::jsonb
+                FROM records r
+                JOIN tmp_upload t ON r.vin = t.vin AND r.store_id = t.store_id
+                ON CONFLICT (record_id, list_type_id) DO UPDATE SET
+                    upload_id          = EXCLUDED.upload_id,
                     is_active          = TRUE,
                     added_at           = CURRENT_TIMESTAMP,
-                    list_specific_data = src.list_specific_data
-                WHEN NOT MATCHED THEN INSERT
-                    (record_id, upload_id, list_type_id, is_active, list_specific_data)
-                VALUES (src.record_id, src.upload_id, src.list_type_id, TRUE, src.list_specific_data)
+                    list_specific_data = EXCLUDED.list_specific_data
             """, {"list_type_id": list_type_id, "upload_id": upload_id})
 
-            # Clear non-permanent suppressions for re-uploaded records so they
-            # return to queue immediately even if previously marked terminal.
+            # Clear non-permanent suppressions for re-uploaded records
             cur.execute("""
                 DELETE FROM auto_suppressions
                 WHERE store_id = %s
@@ -715,35 +686,25 @@ async def upload_confirm(
                   )
             """, (store_id,))
 
-            cur.execute("TRUNCATE TABLE tmp_upload")
+            cur.execute("DROP TABLE IF EXISTS tmp_upload")
 
         # Upsert recall reference entries
         if recall_rows:
-            cur.executemany(
-                """
-                MERGE INTO recall_reference AS tgt
-                USING (SELECT %s AS store_id, %s AS campaign_code, %s AS procedure_code) AS src
-                ON tgt.store_id = src.store_id
-                   AND tgt.campaign_code  = src.campaign_code
-                   AND COALESCE(tgt.procedure_code, '') = COALESCE(src.procedure_code, '')
-                WHEN MATCHED THEN UPDATE SET
-                    recall_type   = COALESCE(%s, tgt.recall_type),
-                    recall_status = COALESCE(%s, tgt.recall_status),
-                    description   = COALESCE(%s, tgt.description),
-                    updated_at    = CURRENT_TIMESTAMP
-                WHEN NOT MATCHED THEN INSERT
-                    (store_id, campaign_code, procedure_code, recall_type, recall_status, description)
-                VALUES (%s, %s, %s, %s, %s, %s)
-                """,
-                [
-                    (
-                        v[0], v[1], v[2],                  # USING: store_id, campaign, proc
-                        v[3], v[4], v[5],                  # UPDATE: type, status, desc
-                        v[0], v[1], v[2], v[3], v[4], v[5],  # INSERT
-                    )
-                    for v in recall_rows.values()
-                ],
-            )
+            for v in recall_rows.values():
+                cur.execute(
+                    """
+                    INSERT INTO recall_reference
+                        (store_id, campaign_code, procedure_code, recall_type, recall_status, description)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (store_id, campaign_code, COALESCE(procedure_code, ''))
+                    DO UPDATE SET
+                        recall_type   = COALESCE(EXCLUDED.recall_type,   recall_reference.recall_type),
+                        recall_status = COALESCE(EXCLUDED.recall_status, recall_reference.recall_status),
+                        description   = COALESCE(EXCLUDED.description,   recall_reference.description),
+                        updated_at    = CURRENT_TIMESTAMP
+                    """,
+                    (v[0], v[1], v[2], v[3], v[4], v[5]),
+                )
 
         # Mark upload complete
         cur.execute(

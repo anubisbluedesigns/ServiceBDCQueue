@@ -133,20 +133,16 @@ def agent_dashboard(
                 ltc.list_code,
                 ltc.list_name,
                 ltc.priority_order,
-                -- Total records on list (active, not suppressed)
                 COUNT(DISTINCT r.record_id)                                    AS total_records,
-                -- Team calls today on this list
                 COUNT(DISTINCT CASE
                     WHEN cl.logged_at::DATE = CURRENT_DATE
                      AND cl.is_auto = FALSE
                     THEN cl.log_id END)                                        AS team_calls_today,
-                -- This agent's calls today on this list
                 COUNT(DISTINCT CASE
                     WHEN cl.agent_id = %s
                      AND cl.logged_at::DATE = CURRENT_DATE
                      AND cl.is_auto = FALSE
                     THEN cl.log_id END)                                        AS agent_calls_today,
-                -- This agent's appts today on this list
                 COUNT(DISTINCT CASE
                     WHEN cl.agent_id = %s
                      AND cl.disposition = 'Set Appointment'
@@ -192,7 +188,7 @@ def agent_dashboard(
         )
         breakdown = cur.fetchall()
 
-        # Per-agent goals for this month (fall back to store-wide if no per-agent row)
+        # Per-agent goals for this month
         cur.execute(
             """
             SELECT outbound_goal, appt_set_goal, appt_show_goal
@@ -235,50 +231,50 @@ def agent_dashboard(
         cur.execute(
             """
             SELECT
-                DATEDIFF('day', DATE_TRUNC('month', CURRENT_DATE), CURRENT_DATE) + 1 AS days_elapsed,
-                DAY(LAST_DAY(CURRENT_DATE)) AS days_in_month
+                (CURRENT_DATE - DATE_TRUNC('month', CURRENT_DATE)::DATE) + 1 AS days_elapsed,
+                EXTRACT(day FROM (DATE_TRUNC('month', CURRENT_DATE) + interval '1 month' - interval '1 day'))::INTEGER AS days_in_month
             """
         )
         pace_row = cur.fetchone()
 
     goals = {
-        "outbound_goal":  goals_row["OUTBOUND_GOAL"]  if goals_row else None,
-        "appt_set_goal":  goals_row["APPT_SET_GOAL"]  if goals_row else None,
-        "appt_show_goal": goals_row["APPT_SHOW_GOAL"] if goals_row else None,
+        "outbound_goal":  goals_row["outbound_goal"]  if goals_row else None,
+        "appt_set_goal":  goals_row["appt_set_goal"]  if goals_row else None,
+        "appt_show_goal": goals_row["appt_show_goal"] if goals_row else None,
     }
-    days_elapsed  = pace_row["DAYS_ELAPSED"]
-    days_in_month = pace_row["DAYS_IN_MONTH"]
+    days_elapsed  = pace_row["days_elapsed"]
+    days_in_month = pace_row["days_in_month"]
     pace_pct      = round(days_elapsed / days_in_month * 100, 1) if days_in_month else 0
 
     return {
         "today": {
-            "total_calls":    today["TOTAL_CALLS"],
-            "appts_set":      today["APPTS_SET"],
-            "outbound_calls": today["OUTBOUND_CALLS"],
-            "inbound_calls":  today["INBOUND_CALLS"],
-            "inbound_appts":  today["INBOUND_APPTS"],
-            "team_avg_calls": team_today["AVG_CALLS"],
-            "team_avg_appts": team_today["AVG_APPTS"],
+            "total_calls":    today["total_calls"],
+            "appts_set":      today["appts_set"],
+            "outbound_calls": today["outbound_calls"],
+            "inbound_calls":  today["inbound_calls"],
+            "inbound_appts":  today["inbound_appts"],
+            "team_avg_calls": team_today["avg_calls"],
+            "team_avg_appts": team_today["avg_appts"],
         },
         "week": {
-            "agent_calls":  week_agent["TOTAL_CALLS"],
-            "agent_appts":  week_agent["APPTS_SET"],
-            "team_calls":   week_team["TOTAL_CALLS"],
-            "team_appts":   week_team["APPTS_SET"],
+            "agent_calls":  week_agent["total_calls"],
+            "agent_appts":  week_agent["appts_set"],
+            "team_calls":   week_team["total_calls"],
+            "team_appts":   week_team["appts_set"],
         },
         "month": {
-            "agent_calls":  month_agent["TOTAL_CALLS"],
-            "agent_appts":  month_agent["APPTS_SET"],
-            "team_calls":   month_team["TOTAL_CALLS"],
-            "team_appts":   month_team["APPTS_SET"],
+            "agent_calls":  month_agent["total_calls"],
+            "agent_appts":  month_agent["appts_set"],
+            "team_calls":   month_team["total_calls"],
+            "team_appts":   month_team["appts_set"],
         },
         "goals":      goals,
         "pace_pct":   pace_pct,
         "days_elapsed":  days_elapsed,
         "days_in_month": days_in_month,
         "show_rate": {
-            "showed":  show_row["SHOWED"],
-            "no_show": show_row["NO_SHOW"],
+            "showed":  show_row["showed"],
+            "no_show": show_row["no_show"],
         },
         "list_progress": list_progress,
         "rep_breakdown":  breakdown,
@@ -296,8 +292,6 @@ def manager_dashboard(
 ):
     """
     Manager view: per-list and per-rep breakdowns with alert logic.
-    BDC manager can pass store_id=None to see both stores combined.
-    Store lead must always see their own store only.
     """
     if agent["role"] == "lead":
         store_id = agent["store_id"]
@@ -305,7 +299,6 @@ def manager_dashboard(
     today = date.today()
     d_from = date.fromisoformat(date_from) if date_from else today.replace(day=1)
     d_to   = date.fromisoformat(date_to)   if date_to   else today
-    # For pace calculation: only meaningful when range ends today
     is_current_month = (d_from == today.replace(day=1) and d_to == today)
 
     store_filter      = "AND cl.store_id = %s" if store_id else ""
@@ -346,7 +339,7 @@ def manager_dashboard(
                   AND logged_at::DATE BETWEEN %s AND %s
                   {store_filter_bare}
             )
-            SELECT ROUND(AVG(DATEDIFF('minute', prev, logged_at)) / 60.0, 1) AS avg_hrs
+            SELECT ROUND(AVG(EXTRACT(epoch FROM (logged_at - prev)) / 60.0) / 60.0, 1) AS avg_hrs
             FROM   attempts
             WHERE  prev IS NOT NULL
             """,
@@ -372,7 +365,7 @@ def manager_dashboard(
         )
         dnc_today = cur.fetchone()
 
-        # Per-list breakdown — calls and appts per rep today
+        # Per-list breakdown
         cur.execute(
             f"""
             SELECT
@@ -382,17 +375,13 @@ def manager_dashboard(
                 ltc.priority_order,
                 ltc.store_id,
                 s.store_name,
-                -- Total active records
                 COUNT(DISTINCT r.record_id)                                     AS total_records,
-                -- Contacted in range (unique VINs)
                 COUNT(DISTINCT CASE
                     WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
                     THEN cl.record_id END)                                       AS contacted_today,
-                -- Total calls in range
                 COUNT(DISTINCT CASE
                     WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
                     THEN cl.log_id END)                                          AS calls_today,
-                -- Appts in range
                 COUNT(DISTINCT CASE
                     WHEN cl.disposition = 'Set Appointment'
                      AND cl.logged_at::DATE BETWEEN %s AND %s
@@ -415,7 +404,7 @@ def manager_dashboard(
         )
         by_list = cur.fetchall()
 
-        # Per-rep per-list calls today (for by-list rep bars AND by-rep stacked bar)
+        # Per-rep per-list calls (for stacked bar breakdown)
         cur.execute(
             f"""
             SELECT
@@ -477,9 +466,9 @@ def manager_dashboard(
             """,
             params_store,
         )
-        agent_goals = {r["AGENT_ID"]: dict(r) for r in cur.fetchall()}
+        agent_goals = {r["agent_id"]: dict(r) for r in cur.fetchall()}
 
-        # All active agents for this store (for goal setter — don't rely on rep_totals)
+        # All active agents for this store
         cur.execute(
             f"""
             SELECT agent_id, first_name || ' ' || last_name AS agent_name, role
@@ -549,7 +538,7 @@ def manager_dashboard(
             FROM contact_log cl
             LEFT JOIN appointments a ON a.log_id = cl.log_id
             WHERE cl.is_auto    = FALSE
-              AND cl.logged_at >= DATEADD('month', -11, DATE_TRUNC('month', CURRENT_DATE))
+              AND cl.logged_at >= DATE_TRUNC('month', CURRENT_DATE) - interval '11 months'
               AND (cl.is_primary_log = TRUE OR cl.is_primary_log IS NULL)
               {store_filter}
             GROUP BY 1
@@ -563,8 +552,8 @@ def manager_dashboard(
         cur.execute(
             """
             SELECT
-                DATEDIFF('day', DATE_TRUNC('month', CURRENT_DATE), CURRENT_DATE) + 1 AS days_elapsed,
-                DAY(LAST_DAY(CURRENT_DATE)) AS days_in_month
+                (CURRENT_DATE - DATE_TRUNC('month', CURRENT_DATE)::DATE) + 1 AS days_elapsed,
+                EXTRACT(day FROM (DATE_TRUNC('month', CURRENT_DATE) + interval '1 month' - interval '1 day'))::INTEGER AS days_in_month
             """
         )
         pace_row = cur.fetchone()
@@ -572,36 +561,35 @@ def manager_dashboard(
     # Alert logic — flag lists where completion % lags top list by >30 points
     if by_list:
         max_pct = max(
-            (r["CONTACTED_TODAY"] / r["TOTAL_RECORDS"] * 100)
-            if r["TOTAL_RECORDS"] else 0
+            (r["contacted_today"] / r["total_records"] * 100)
+            if r["total_records"] else 0
             for r in by_list
         )
         for r in by_list:
-            pct = (r["CONTACTED_TODAY"] / r["TOTAL_RECORDS"] * 100) if r["TOTAL_RECORDS"] else 0
+            pct = (r["contacted_today"] / r["total_records"] * 100) if r["total_records"] else 0
             r["completion_pct"] = round(pct, 1)
-            r["alert"] = pct < (max_pct - 30) and r["TOTAL_RECORDS"] > 0
+            r["alert"] = pct < (max_pct - 30) and r["total_records"] > 0
 
     # Alert logic — flag reps with zero calls on any active list
-    active_list_ids = {r["LIST_TYPE_ID"] for r in by_list if r["TOTAL_RECORDS"] > 0}
+    active_list_ids = {r["list_type_id"] for r in by_list if r["total_records"] > 0}
     rep_list_ids    = {}
     for r in rep_list_breakdown:
-        rep_list_ids.setdefault(r["AGENT_ID"], set()).add(r["LIST_TYPE_ID"])
+        rep_list_ids.setdefault(r["agent_id"], set()).add(r["list_type_id"])
 
     for rep in rep_totals:
-        touched   = rep_list_ids.get(rep["AGENT_ID"], set())
+        touched   = rep_list_ids.get(rep["agent_id"], set())
         missing   = active_list_ids - touched
         rep_pcts  = {}
-        total_rep_calls = rep["TOTAL_CALLS"] or 1
+        total_rep_calls = rep["total_calls"] or 1
         for r in rep_list_breakdown:
-            if r["AGENT_ID"] == rep["AGENT_ID"]:
-                rep_pcts[r["LIST_CODE"]] = round(r["CALLS"] / total_rep_calls * 100, 1)
+            if r["agent_id"] == rep["agent_id"]:
+                rep_pcts[r["list_code"]] = round(r["calls"] / total_rep_calls * 100, 1)
         rep["missing_lists"] = list(missing)
         rep["list_pcts"]     = rep_pcts
-        # Flag if >50% of effort on one list
         rep["skewed"] = any(v > 50 for v in rep_pcts.values())
 
-    days_elapsed  = pace_row["DAYS_ELAPSED"]
-    days_in_month = pace_row["DAYS_IN_MONTH"]
+    days_elapsed  = pace_row["days_elapsed"]
+    days_in_month = pace_row["days_in_month"]
     pace_pct      = round(days_elapsed / days_in_month * 100, 1) if (days_in_month and is_current_month) else None
 
     return {
@@ -609,23 +597,23 @@ def manager_dashboard(
         "date_to":          d_to.isoformat(),
         "is_current_month": is_current_month,
         "topline": {
-            "total_calls":     topline["TOTAL_CALLS"],
-            "total_appts":     topline["TOTAL_APPTS"],
-            "active_agents":   topline["ACTIVE_AGENTS"],
-            "avg_hrs_between": avg_hrs["AVG_HRS"],
-            "dnc_today":       dnc_today["TOTAL_DNC"],
-            "dnc_moved":       dnc_today["MOVED"],
-            "dnc_no_longer":   dnc_today["NO_LONGER_OWNS"],
+            "total_calls":     topline["total_calls"],
+            "total_appts":     topline["total_appts"],
+            "active_agents":   topline["active_agents"],
+            "avg_hrs_between": avg_hrs["avg_hrs"],
+            "dnc_today":       dnc_today["total_dnc"],
+            "dnc_moved":       dnc_today["moved"],
+            "dnc_no_longer":   dnc_today["no_longer_owns"],
         },
         "goals": {
-            "outbound_goal":  goals_row["OUTBOUND_GOAL"]  if goals_row else None,
-            "appt_set_goal":  goals_row["APPT_SET_GOAL"]  if goals_row else None,
-            "appt_show_goal": goals_row["APPT_SHOW_GOAL"] if goals_row else None,
+            "outbound_goal":  goals_row["outbound_goal"]  if goals_row else None,
+            "appt_set_goal":  goals_row["appt_set_goal"]  if goals_row else None,
+            "appt_show_goal": goals_row["appt_show_goal"] if goals_row else None,
         },
         "show_rate": {
-            "showed":  show_row["SHOWED"],
-            "no_show": show_row["NO_SHOW"],
-            "pending": show_row["PENDING"],
+            "showed":  show_row["showed"],
+            "no_show": show_row["no_show"],
+            "pending": show_row["pending"],
         },
         "pace_pct":      pace_pct,
         "days_elapsed":  days_elapsed,
@@ -694,12 +682,12 @@ def rep_detail(
         )
         appts_by_type = cur.fetchall()
 
-        # Hourly call distribution (hour of day, in agent's timezone — stored as UTC)
+        # Hourly call distribution
         cur.execute(
             """
             SELECT
-                HOUR(logged_at)  AS hour_of_day,
-                COUNT(*)         AS calls
+                EXTRACT(hour FROM logged_at)::INTEGER  AS hour_of_day,
+                COUNT(*)                               AS calls
             FROM contact_log
             WHERE agent_id     = %s
               AND store_id     = %s

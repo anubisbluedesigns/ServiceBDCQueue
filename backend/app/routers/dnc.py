@@ -45,7 +45,7 @@ def get_dnc_list(
             f"""
             SELECT d.dnc_id, d.vin, d.phone, d.customer_name, d.reason,
                    d.verified, d.marked_in_cc, d.marked_in_vin,
-                   d.added_at::VARCHAR   AS added_at,
+                   d.added_at::TEXT   AS added_at,
                    a.first_name || ' ' || a.last_name AS added_by_name
             FROM dnc d
             JOIN agents a ON d.added_by = a.agent_id
