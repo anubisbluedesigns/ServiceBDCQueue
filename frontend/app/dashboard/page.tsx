@@ -58,12 +58,12 @@ interface ManagerData {
   pace_pct: number | null;
   days_elapsed: number;
   days_in_month: number;
-  trend: { MONTH: string; TOTAL_CALLS: number; APPTS_SET: number; APPTS_SHOWED: number }[];
+  trend: { month: string; total_calls: number; appts_set: number; appts_showed: number }[];
   rep_totals: RepTotals[];
-  by_list: { LIST_TYPE_ID: number; LIST_NAME: string; LIST_CODE: string; STORE_ID: number; STORE_NAME: string; TOTAL_RECORDS: number; CONTACTED_TODAY: number; CALLS_TODAY: number; APPTS_TODAY: number; completion_pct: number; alert: boolean }[];
-  by_type: { APPT_TYPE: string; TOTAL_SET: number; SHOWED: number; NO_SHOW: number; PENDING: number }[];
-  agent_goals: Record<number, { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null }>;
-  all_agents: { AGENT_ID: number; AGENT_NAME: string; ROLE: string }[];
+  by_list: { list_type_id: number; list_name: string; list_code: string; store_id: number; store_name: string; total_records: number; contacted_today: number; calls_today: number; appts_today: number; completion_pct: number; alert: boolean }[];
+  by_type: { appt_type: string; total_set: number; showed: number; no_show: number; pending: number }[];
+  agent_goals: Record<number, { outbound_goal: number | null; appt_set_goal: number | null; appt_show_goal: number | null }>;
+  all_agents: { agent_id: number; agent_name: string; role: string }[];
 }
 
 type DatePreset = "today" | "week" | "month" | "custom";
