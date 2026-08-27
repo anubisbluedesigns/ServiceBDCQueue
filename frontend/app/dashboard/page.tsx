@@ -155,7 +155,7 @@ function TrendChart({ trend }: { trend: ManagerData["trend"] }) {
 
 function AgentGoalRow({ agentId, agentName, current, onSaved }: {
   agentId: number; agentName: string;
-  current: { OUTBOUND_GOAL: number | null; APPT_SET_GOAL: number | null; APPT_SHOW_GOAL: number | null } | undefined;
+  current: { outbound_goal: number | null; appt_set_goal: number | null; appt_show_goal: number | null } | undefined;
   onSaved: () => void;
 }) {
   const thisMonth = new Date().toISOString().slice(0, 7) + "-01";
