@@ -2,7 +2,6 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from .core.config import get_settings
-from .core.db import close_connection
 
 settings = get_settings()
 
@@ -36,10 +35,6 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
         headers=headers,
     )
 
-
-@app.on_event("shutdown")
-def shutdown_event():
-    close_connection()
 
 
 @app.get("/health")
