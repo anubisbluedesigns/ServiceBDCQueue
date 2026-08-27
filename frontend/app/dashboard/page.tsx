@@ -43,9 +43,9 @@ interface RepTotals {
 
 interface RepDetail {
   agent_id: number;
-  dispositions: { DISPOSITION: string; CNT: number }[];
-  appts_by_type: { APPT_TYPE: string; TOTAL_SET: number; SHOWED: number; NO_SHOW: number; PENDING: number }[];
-  hourly: { HOUR_OF_DAY: number; CALLS: number }[];
+  dispositions: { disposition: string; cnt: number }[];
+  appts_by_type: { appt_type: string; total_set: number; showed: number; no_show: number; pending: number }[];
+  hourly: { hour_of_day: number; calls: number }[];
 }
 
 interface ManagerData {
