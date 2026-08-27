@@ -328,7 +328,9 @@ def get_next_record(
 
         record_id = row["record_id"]
 
-        # Claim this record atomically.
+        # Claim this record atomically. Use a savepoint so a duplicate-key
+        # error doesn't abort the whole transaction before we can check ownership.
+        cur.execute("SAVEPOINT pre_claim")
         try:
             cur.execute(
                 """
@@ -338,6 +340,7 @@ def get_next_record(
                 (record_id, agent_id, store_id),
             )
         except Exception:
+            cur.execute("ROLLBACK TO SAVEPOINT pre_claim")
             cur.execute(
                 "SELECT agent_id FROM queue_claims WHERE record_id = %s",
                 (record_id,),
