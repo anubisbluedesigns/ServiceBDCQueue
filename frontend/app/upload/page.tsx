@@ -83,7 +83,6 @@ export default function UploadPage() {
     setDone(null);
     setPreview(null);
     setMapping({});
-    setSelectedListId(null);
     setPreviewing(true);
 
     const form = new FormData();
@@ -93,7 +92,7 @@ export default function UploadPage() {
       const res = await api.post("/lists/upload/preview", form);
       setPreview(res.data);
       setMapping(res.data.auto_mapping || {});
-      setSelectedListId(res.data.matched_list?.list_type_id ?? null);
+      setSelectedListId((prev) => res.data.matched_list?.list_type_id ?? prev ?? null);
     } catch {
       toast.error("Could not read CSV. Make sure it's a valid CSV file.");
     } finally {
@@ -191,7 +190,7 @@ export default function UploadPage() {
                     const res = await api.post("/lists/upload/preview", form);
                     setPreview(res.data);
                     setMapping(res.data.auto_mapping || {});
-                    setSelectedListId(res.data.matched_list?.list_type_id ?? null);
+                    setSelectedListId((prev) => res.data.matched_list?.list_type_id ?? prev ?? null);
                   } catch {
                     toast.error("Could not re-read CSV with that header row.");
                   } finally {
