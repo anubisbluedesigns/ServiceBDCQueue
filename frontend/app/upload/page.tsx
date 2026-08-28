@@ -146,8 +146,8 @@ export default function UploadPage() {
       setShowNewList(false);
       setNewListName(""); setNewListCode(""); setNewListDays(0); setNewListAppend(false);
       toast.success(`List "${res.data.list_name}" created.`);
-    } catch {
-      toast.error("Failed to create list type.");
+    } catch (err: any) {
+      toast.error(err?.response?.data?.detail || "Failed to create list type.");
     } finally {
       setCreatingList(false);
     }
