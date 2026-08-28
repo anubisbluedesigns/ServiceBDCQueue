@@ -458,6 +458,14 @@ async def upload_confirm(
             except (ValueError, AttributeError):
                 return None
 
+        def _clean_phone(val):
+            if val is None:
+                return None
+            # Strip float suffix pandas adds when column is read as numeric
+            s = str(val).split(".")[0].strip()
+            digits = "".join(c for c in s if c.isdigit())
+            return digits if digits else None
+
         vin_col     = mapping.get("vin", "")
         mapped_cols = set(v for v in mapping.values() if v)
 
@@ -545,7 +553,7 @@ async def upload_confirm(
             rows.append((
                 vin, store_id,
                 gv("customer_first"), gv("customer_last"),
-                gv("phone_primary"),  gv("phone_cell"),
+                _clean_phone(gv("phone_primary")), _clean_phone(gv("phone_cell")),
                 gv("email"),
                 _clean_int(gv("vehicle_year")),
                 vehicle_make,         gv("vehicle_model"),
