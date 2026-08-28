@@ -276,6 +276,7 @@ def get_next_record(
                 SELECT record_id,
                        MAX(logged_at) AS last_called
                 FROM   contact_log
+                WHERE  store_id = %s
                 GROUP  BY record_id
             )
             SELECT r.record_id,
@@ -317,7 +318,7 @@ def get_next_record(
                       lc.last_called ASC NULLS FIRST
             LIMIT  1
             """,
-            (store_id, list_type_id, min_days, store_id, store_id),
+            (store_id, store_id, list_type_id, min_days, store_id, store_id),
         )
         row = cur.fetchone()
         if not row:
@@ -365,7 +366,9 @@ def get_next_record(
             f"""
             WITH last_contact AS (
                 SELECT record_id, MAX(logged_at) AS last_called
-                FROM   contact_log GROUP BY record_id
+                FROM   contact_log
+                WHERE  store_id = %s
+                GROUP  BY record_id
             ),
             ranked AS (
                 SELECT r.record_id,
@@ -386,7 +389,7 @@ def get_next_record(
             )
             SELECT pos FROM ranked WHERE record_id = %s
             """,
-            (store_id, list_type_id, min_days, record_id),
+            (store_id, store_id, list_type_id, min_days, record_id),
         )
         pos_row = cur.fetchone()
         queue_position = pos_row["pos"] if pos_row else 1
