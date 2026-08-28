@@ -148,10 +148,7 @@ export default function QueuePage() {
       if (err.response?.status === 404) {
         toast("No more records available on this list.", { icon: "✅" });
       } else if (err.response?.status === 409) {
-        // Another agent claimed the same record at the same instant — retry immediately
-        setFetching(false);
-        fetchNext();
-        return;
+        toast("All available records are currently being worked. Try another list or check back shortly.", { icon: "⏳" });
       } else {
         toast.error("Failed to fetch next record.");
       }
