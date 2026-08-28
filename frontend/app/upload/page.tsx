@@ -252,7 +252,7 @@ export default function UploadPage() {
                   ))}
                 </select>
                 <button
-                  onClick={() => { setShowNewList((v) => !v); setSelectedListId(null); }}
+                  onClick={() => { setShowNewList((v) => { if (!v) setSelectedListId(null); return !v; }); }}
                   className="px-3 py-2 text-sm font-medium border border-blue-300 text-blue-600 rounded-lg hover:bg-blue-50 transition-colors whitespace-nowrap"
                 >
                   + New List
