@@ -80,15 +80,12 @@ def create_list_type(body: NewListTypeRequest, agent: dict = Depends(require_lea
                 (store_id, list_name, list_code, priority_order,
                  min_days_between_calls, is_active, is_append_only)
             VALUES (%s, %s, %s, %s, %s, TRUE, %s)
+            RETURNING list_type_id
             """,
             (store_id, body.list_name, list_code,
              body.priority_order, body.min_days_between_calls, body.is_append_only),
         )
-        cur.execute(
-            "SELECT MAX(list_type_id) AS id FROM list_type_config WHERE store_id = %s",
-            (store_id,),
-        )
-        new_id = cur.fetchone()["id"]
+        new_id = cur.fetchone()["list_type_id"]
     return {"list_type_id": new_id, "list_name": body.list_name, "list_code": list_code}
 
 
