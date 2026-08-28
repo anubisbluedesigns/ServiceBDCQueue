@@ -640,6 +640,12 @@ export default function QueuePage() {
           <div className="bg-white rounded-xl border border-gray-200 p-8 text-center text-gray-400">
             <p className="font-medium">No records available on {activeList.list_name}</p>
             <p className="text-sm mt-1">All contacts are either suppressed or at their call interval.</p>
+            <button
+              onClick={fetchNext}
+              className="mt-4 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors"
+            >
+              Try Again
+            </button>
           </div>
         )}
       </div>
