@@ -250,6 +250,13 @@ def get_next_record(
             raise HTTPException(status_code=404, detail="List type not found")
         min_days = config["min_days_between_calls"]
 
+        # Release any existing claim for this agent so skipped records don't
+        # stay locked for the full 20-minute window
+        cur.execute(
+            "DELETE FROM queue_claims WHERE agent_id = %s AND store_id = %s",
+            (agent_id, store_id),
+        )
+
         # Queue position counter
         cur.execute(
             """
