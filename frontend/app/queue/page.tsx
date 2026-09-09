@@ -148,7 +148,17 @@ export default function QueuePage() {
       if (err.response?.status === 404) {
         toast("No more records available on this list.", { icon: "✅" });
       } else if (err.response?.status === 409) {
-        toast("All available records are currently being worked. Try another list or check back shortly.", { icon: "⏳" });
+        // Race condition: another agent claimed this record a split second faster. Retry once.
+        try {
+          const retry = await api.get(`/queue/next?list_type_id=${selectedList}`);
+          setRecord(retry.data);
+        } catch (retryErr: any) {
+          if (retryErr.response?.status === 404) {
+            toast("No more records available on this list.", { icon: "✅" });
+          } else {
+            toast("All available records are currently being worked. Try another list or check back shortly.", { icon: "⏳" });
+          }
+        }
       } else {
         toast.error("Failed to fetch next record.");
       }
