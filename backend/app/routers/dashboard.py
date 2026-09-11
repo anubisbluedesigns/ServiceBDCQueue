@@ -368,9 +368,32 @@ def manager_dashboard(
         )
         dnc_today = cur.fetchone()
 
-        # Per-list breakdown
+        # Per-list breakdown — use CTEs to pre-aggregate before joining
+        # so we never cross-join the full contact_log history against records
+        store_filter_r_bare   = "AND r.store_id  = %s" if store_id else ""
         cur.execute(
             f"""
+            WITH record_counts AS (
+                SELECT rlm.list_type_id, COUNT(DISTINCT r.record_id) AS total_records
+                FROM record_list_membership rlm
+                JOIN records r ON rlm.record_id = r.record_id
+                WHERE rlm.is_active    = TRUE
+                  AND r.is_suppressed  = FALSE
+                  {store_filter_r_bare}
+                GROUP BY rlm.list_type_id
+            ),
+            call_counts AS (
+                SELECT
+                    list_type_id,
+                    COUNT(DISTINCT record_id)                                        AS contacted,
+                    COUNT(*)                                                         AS calls,
+                    COUNT(CASE WHEN disposition = 'Set Appointment' THEN 1 END)      AS appts
+                FROM contact_log
+                WHERE is_auto          = FALSE
+                  AND logged_at::DATE BETWEEN %s AND %s
+                  {store_filter_bare}
+                GROUP BY list_type_id
+            )
             SELECT
                 ltc.list_type_id,
                 ltc.list_code,
@@ -378,32 +401,19 @@ def manager_dashboard(
                 ltc.priority_order,
                 ltc.store_id,
                 s.store_name,
-                COUNT(DISTINCT r.record_id)                                     AS total_records,
-                COUNT(DISTINCT CASE
-                    WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
-                    THEN cl.record_id END)                                       AS contacted_today,
-                COUNT(DISTINCT CASE
-                    WHEN cl.logged_at::DATE BETWEEN %s AND %s AND cl.is_auto = FALSE
-                    THEN cl.log_id END)                                          AS calls_today,
-                COUNT(DISTINCT CASE
-                    WHEN cl.disposition = 'Set Appointment'
-                     AND cl.logged_at::DATE BETWEEN %s AND %s
-                    THEN cl.log_id END)                                          AS appts_today
+                COALESCE(rc.total_records, 0)  AS total_records,
+                COALESCE(cc.contacted, 0)      AS contacted_today,
+                COALESCE(cc.calls, 0)          AS calls_today,
+                COALESCE(cc.appts, 0)          AS appts_today
             FROM list_type_config ltc
             JOIN stores s ON s.store_id = ltc.store_id
-            LEFT JOIN record_list_membership rlm
-                      ON ltc.list_type_id = rlm.list_type_id AND rlm.is_active = TRUE
-            LEFT JOIN records r
-                      ON rlm.record_id = r.record_id AND r.is_suppressed = FALSE
-                      {store_filter_r}
-            LEFT JOIN contact_log cl ON cl.list_type_id = ltc.list_type_id
-                      {store_filter}
+            LEFT JOIN record_counts rc ON ltc.list_type_id = rc.list_type_id
+            LEFT JOIN call_counts   cc ON ltc.list_type_id = cc.list_type_id
             WHERE ltc.is_active = TRUE
               {store_filter_ltc}
-            GROUP BY 1, 2, 3, 4, 5, 6
             ORDER BY ltc.store_id, ltc.priority_order
             """,
-            (d_from, d_to, d_from, d_to, d_from, d_to) + params_store + params_store + params_store,
+            params_store + (d_from, d_to) + params_store + params_store,
         )
         by_list = cur.fetchall()
 
