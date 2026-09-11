@@ -5,6 +5,35 @@ import { X, Phone, Link2, PhoneIncoming, PhoneOutgoing } from "lucide-react";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
 
+const RECOMMENDATIONS = [
+  "Engine Air Filter Replacement",
+  "Cabin Air Filter Replacement",
+  "Oil Change",
+  "Battery Check / Replacement",
+  "Brake Inspection / Service (Pads, Rotors)",
+  "Wiper Blade Replacement",
+  "Brake Fluid Service",
+  "Fuel Injection Service",
+  "Fuel System Cleaner (Gas)",
+  "Fuel System Cleaner (Diesel)",
+  "Differential Service",
+  "Transmission Service",
+  "Cooling System Service",
+  "Spark Plug Replacement",
+  "Drive Belt Replacement",
+  "Wheel Alignment",
+  "Tire Rotation",
+  "30,000 Mile Service",
+  "60,000 Mile Service",
+  "90,000 Mile Service",
+  "120,000 Mile Service",
+  "Recall(s)",
+  "Seasonal Maintenance (e.g., A/C Check, Winterization)",
+  "Deferred Services",
+  "Declined All Recommendations",
+  "Left Message - Did not speak with guest",
+];
+
 const DISPOSITIONS = [
   "Set Appointment",
   "Completed",
@@ -49,6 +78,7 @@ export default function InboundCallModal({ onClose }: Props) {
   const [apptDate, setApptDate]          = useState("");
   const [apptTime, setApptTime]          = useState("");
   const [apptType, setApptType]          = useState<"Express" | "Main Shop">("Main Shop");
+  const [selectedRecs, setSelectedRecs]  = useState<string[]>([]);
   const [saving, setSaving]              = useState(false);
   const [matched, setMatched]            = useState<MatchedRecord | null>(null);
   const [linkedRecord, setLinkedRecord]  = useState<MatchedRecord | null>(null);
@@ -102,15 +132,21 @@ export default function InboundCallModal({ onClose }: Props) {
       toast.error("Enter appointment date and time.");
       return;
     }
+    if (needsAppt && selectedRecs.length === 0) {
+      toast.error("Select at least one recommendation (use 'Deferred Services' if none approved).");
+      return;
+    }
     setSaving(true);
     try {
       const apptDt = needsAppt ? `${apptDate}T${apptTime}:00` : undefined;
+      const recsLine = selectedRecs.length > 0 ? `Recommendations: ${selectedRecs.join(", ")}` : "";
+      const combinedNotes = recsLine && notes.trim() ? `${recsLine}\n${notes.trim()}` : recsLine || notes.trim();
       await api.post("/queue/log-inbound", {
         customer_name:  customerName.trim(),
         phone:          phone.trim(),
         email:          email.trim() || null,
         disposition,
-        notes:          notes || null,
+        notes:          combinedNotes || null,
         appointment_dt: apptDt,
         appt_type:      needsAppt ? apptType : undefined,
         record_id:      linkedRecord?.record_id ?? null,
@@ -341,6 +377,40 @@ export default function InboundCallModal({ onClose }: Props) {
                   {t}
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* Recommendations - only when Set Appointment is selected */}
+        {needsAppt && (
+          <div>
+            <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider mb-2">
+              Recommendations Approved By Guest <span className="text-red-500">*</span>
+            </p>
+            <div className="grid grid-cols-2 gap-x-4 gap-y-1.5">
+              {RECOMMENDATIONS.map((rec) => {
+                const checked = selectedRecs.includes(rec);
+                return (
+                  <label
+                    key={rec}
+                    className={`flex items-start gap-2 cursor-pointer rounded-md px-2 py-1.5 text-sm transition-colors ${
+                      checked ? "bg-purple-50 text-purple-800" : "text-gray-700 hover:bg-gray-50"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedRecs((prev) =>
+                          checked ? prev.filter((r) => r !== rec) : [...prev, rec]
+                        )
+                      }
+                      className="mt-0.5 accent-purple-600 shrink-0"
+                    />
+                    <span className="leading-snug">{rec}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
         )}
