@@ -436,7 +436,7 @@ def log_call(
 ):
     """Log a call disposition and advance the queue."""
     store_id = agent["store_id"]
-    agent_id = agent["sub"]
+    agent_id = int(agent["sub"])
 
     suppressed = False
     next_available = None
@@ -654,7 +654,7 @@ def log_inbound(
     agent: dict = Depends(require_agent),
 ):
     store_id = agent["store_id"]
-    agent_id = agent["sub"]
+    agent_id = int(agent["sub"])
 
     VALID = {
         "Set Appointment", "Completed", "Appt Exists / Already Done",
