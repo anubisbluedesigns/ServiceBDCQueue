@@ -204,6 +204,7 @@ def _suppress_record(cursor, record_id: int, store_id: int,
         INSERT INTO auto_suppressions
             (record_id, store_id, reason, suppressed_until, source, is_active)
         VALUES (%s, %s, %s, {suppressed_until}, %s, TRUE)
+        ON CONFLICT DO NOTHING
         """,
         (record_id, store_id, reason, source),
     )
