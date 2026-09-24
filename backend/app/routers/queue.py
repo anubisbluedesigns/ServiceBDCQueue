@@ -251,11 +251,15 @@ def get_next_record(
             raise HTTPException(status_code=404, detail="List type not found")
         min_days = config["min_days_between_calls"]
 
-        # Release any existing claim for this agent so skipped records don't
-        # stay locked for the full 20-minute window
+        # Release this agent's existing claim and purge all expired claims.
+        # Expired claims (>20 min old) are excluded from the SELECT filter but
+        # still block the INSERT, causing a persistent 409 loop.
         cur.execute(
             "DELETE FROM queue_claims WHERE agent_id = %s AND store_id = %s",
             (agent_id, store_id),
+        )
+        cur.execute(
+            "DELETE FROM queue_claims WHERE claimed_at < CURRENT_TIMESTAMP - interval '20 minutes'"
         )
 
         # Queue position counter
