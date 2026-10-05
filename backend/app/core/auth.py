@@ -12,12 +12,13 @@ settings = get_settings()
 bearer_scheme = HTTPBearer()
 
 
-def create_jwt(agent_id: int, email: str, role: str, store_id: Optional[int]) -> str:
+def create_jwt(agent_id: int, email: str, role: str, store_id: Optional[int], is_spanish: bool = False) -> str:
     payload = {
         "sub": str(agent_id),
         "email": email,
         "role": role,
         "store_id": store_id,
+        "is_spanish": is_spanish,
         "exp": datetime.utcnow() + timedelta(minutes=settings.jwt_expire_minutes),
     }
     return jwt.encode(payload, settings.jwt_secret_key, algorithm=settings.jwt_algorithm)

@@ -83,6 +83,7 @@ def google_login(body: GoogleTokenRequest):
         email=agent["email"],
         role=agent["role"],
         store_id=agent["store_id"],
+        is_spanish=bool(agent["is_spanish"]),
     )
 
     return LoginResponse(
@@ -132,12 +133,18 @@ def switch_store(body: SwitchStoreRequest, agent: dict = Depends(require_manager
         store = cur.fetchone()
         if not store:
             raise HTTPException(status_code=404, detail="Store not found")
+        cur.execute(
+            "SELECT is_spanish FROM agents WHERE agent_id = %s",
+            (int(agent["sub"]),),
+        )
+        agent_row = cur.fetchone()
 
     token = create_jwt(
         agent_id=int(agent["sub"]),
         email=agent["email"],
         role=agent["role"],
         store_id=body.store_id,
+        is_spanish=bool(agent_row["is_spanish"]) if agent_row else False,
     )
 
     return LoginResponse(
