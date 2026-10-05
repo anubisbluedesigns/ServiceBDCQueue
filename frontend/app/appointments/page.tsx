@@ -55,10 +55,10 @@ export default function AppointmentsPage() {
 
   const today = new Date().toISOString().slice(0, 10);
   const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
-  const endOfNextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 2, 0).toISOString().slice(0, 10);
+  const endOfMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).toISOString().slice(0, 10);
 
   const [dateFrom, setDateFrom] = useState(startOfMonth);
-  const [dateTo, setDateTo]     = useState(endOfNextMonth);
+  const [dateTo, setDateTo]     = useState(endOfMonth);
   const [typeFilter, setTypeFilter]     = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
