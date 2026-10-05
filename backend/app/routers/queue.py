@@ -386,8 +386,7 @@ def get_next_record(
             ranked AS (
                 SELECT r.record_id,
                        ROW_NUMBER() OVER (
-                           ORDER BY r.is_spanish {spanish_sort},
-                                    lc.last_called ASC NULLS FIRST
+                           ORDER BY lc.last_called ASC NULLS FIRST
                        ) AS pos
                 FROM   records r
                 JOIN   record_list_membership rlm
