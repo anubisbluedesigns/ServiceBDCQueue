@@ -54,11 +54,11 @@ export default function AppointmentsPage() {
   const router = useRouter();
 
   const today = new Date().toISOString().slice(0, 10);
-  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString().slice(0, 10);
-  const weekAhead = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+  const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10);
+  const endOfNextMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 2, 0).toISOString().slice(0, 10);
 
-  const [dateFrom, setDateFrom] = useState(weekAgo);
-  const [dateTo, setDateTo]     = useState(weekAhead);
+  const [dateFrom, setDateFrom] = useState(startOfMonth);
+  const [dateTo, setDateTo]     = useState(endOfNextMonth);
   const [typeFilter, setTypeFilter]     = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [appointments, setAppointments] = useState<Appointment[]>([]);
