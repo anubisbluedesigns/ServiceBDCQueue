@@ -125,6 +125,58 @@ def agent_dashboard(
         )
         month_team = cur.fetchone()
 
+        # Recommendation items today (excluding non-service entries)
+        cur.execute(
+            """
+            WITH rec_items AS (
+                SELECT TRIM(UNNEST(string_to_array(
+                    SPLIT_PART(notes, 'Recommendations: ', 2), ','
+                ))) AS item
+                FROM contact_log
+                WHERE agent_id = %s
+                  AND store_id = %s
+                  AND is_auto  = FALSE
+                  AND logged_at::DATE = CURRENT_DATE
+                  AND notes ILIKE 'Recommendations:%%'
+                  AND (is_primary_log = TRUE OR is_primary_log IS NULL)
+            )
+            SELECT COUNT(*) AS recs_today
+            FROM rec_items
+            WHERE item NOT ILIKE 'Declined All%%'
+              AND item NOT ILIKE 'Left Message%%'
+              AND item NOT ILIKE 'Deferred Services%%'
+              AND item != ''
+            """,
+            (agent_id, store_id),
+        )
+        recs_today = cur.fetchone()["recs_today"]
+
+        # Recommendation items MTD
+        cur.execute(
+            """
+            WITH rec_items AS (
+                SELECT TRIM(UNNEST(string_to_array(
+                    SPLIT_PART(notes, 'Recommendations: ', 2), ','
+                ))) AS item
+                FROM contact_log
+                WHERE agent_id = %s
+                  AND store_id = %s
+                  AND is_auto  = FALSE
+                  AND logged_at >= DATE_TRUNC('month', CURRENT_DATE)
+                  AND notes ILIKE 'Recommendations:%%'
+                  AND (is_primary_log = TRUE OR is_primary_log IS NULL)
+            )
+            SELECT COUNT(*) AS recs_month
+            FROM rec_items
+            WHERE item NOT ILIKE 'Declined All%%'
+              AND item NOT ILIKE 'Left Message%%'
+              AND item NOT ILIKE 'Deferred Services%%'
+              AND item != ''
+            """,
+            (agent_id, store_id),
+        )
+        recs_month = cur.fetchone()["recs_month"]
+
         # List progress bars — pre-aggregate each table separately to avoid cross-join explosion
         cur.execute(
             """
@@ -258,6 +310,7 @@ def agent_dashboard(
             "inbound_appts":  today["inbound_appts"],
             "team_avg_calls": team_today["avg_calls"],
             "team_avg_appts": team_today["avg_appts"],
+            "recs":           recs_today,
         },
         "week": {
             "agent_calls":  week_agent["total_calls"],
@@ -270,6 +323,7 @@ def agent_dashboard(
             "agent_appts":  month_agent["appts_set"],
             "team_calls":   month_team["total_calls"],
             "team_appts":   month_team["appts_set"],
+            "recs":         recs_month,
         },
         "goals":      goals,
         "pace_pct":   pace_pct,

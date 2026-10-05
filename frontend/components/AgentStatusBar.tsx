@@ -3,13 +3,13 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
-import { Phone, Calendar, CheckCircle, ChevronUp } from "lucide-react";
+import { Calendar, CheckCircle, ChevronUp } from "lucide-react";
 
 const LS_KEY = "bdc_statusbar_open";
 
 interface AgentStats {
-  today: { outbound_calls: number };
-  month: { agent_calls: number; agent_appts: number };
+  today: { outbound_calls: number; recs: number };
+  month: { agent_calls: number; agent_appts: number; recs: number };
   goals: { outbound_goal: number | null; appt_set_goal: number | null; appt_show_goal: number | null };
   show_rate: { showed: number; no_show: number };
   pace_pct: number;
@@ -93,13 +93,6 @@ export default function AgentStatusBar() {
     ? (goals.appt_set_goal / days_in_month).toFixed(1)
     : null;
 
-  // ── Show rate ──────────────────────────────────────────────────────────
-  const resolved = show_rate.showed + show_rate.no_show;
-  const showPct  = resolved > 0 ? Math.round((show_rate.showed / resolved) * 100) : null;
-  const showsToGoal = goals.appt_show_goal != null
-    ? Math.max(0, goals.appt_show_goal - show_rate.showed)
-    : null;
-
   // ── Strip color: based on monthly call pace ────────────────────────────
   const callPaceRatio = callsExpected ? month.agent_calls / callsExpected : 1;
   const stripColor =
@@ -130,34 +123,31 @@ export default function AgentStatusBar() {
     <div className="bg-white border-b border-gray-200 px-4 py-2">
       <div className="max-w-4xl mx-auto flex items-center gap-3 flex-wrap">
 
-        {/* ── Calls ── */}
+        {/* ── Calls today ── */}
         <Chip value={today.outbound_calls} label="calls today" color="text-blue-600" />
 
         {dailyCallTarget != null && (
           <span className="text-xs text-gray-400">/ {dailyCallTarget} target</span>
         )}
 
-        {callsExpected != null && (
-          <>
-            <Divider />
-            <div className="flex items-center gap-1">
-              <span className="text-xs text-gray-400">MTD:</span>
-              <span className="text-sm font-bold text-gray-900">{month.agent_calls}</span>
-              {callsBehind != null && callsBehind > 0 && (
-                <span className="text-xs font-semibold text-red-500">— {callsBehind} behind pace</span>
-              )}
-              {callsAhead != null && callsAhead > 0 && (
-                <span className="text-xs font-semibold text-green-600">— {callsAhead} ahead</span>
-              )}
-              {callsBehind === 0 && callsAhead === 0 && (
-                <span className="text-xs text-green-600">— on pace</span>
-              )}
-              {goals.outbound_goal != null && (
-                <span className="text-xs text-gray-400">/ {goals.outbound_goal} goal</span>
-              )}
-            </div>
-          </>
-        )}
+        {/* ── MTD calls — always visible ── */}
+        <Divider />
+        <div className="flex items-center gap-1">
+          <span className="text-xs text-gray-400">MTD:</span>
+          <span className="text-sm font-bold text-gray-900">{month.agent_calls}</span>
+          {callsBehind != null && callsBehind > 0 && (
+            <span className="text-xs font-semibold text-red-500">— {callsBehind} behind pace</span>
+          )}
+          {callsAhead != null && callsAhead > 0 && (
+            <span className="text-xs font-semibold text-green-600">— {callsAhead} ahead</span>
+          )}
+          {callsExpected != null && callsBehind === 0 && callsAhead === 0 && (
+            <span className="text-xs text-green-600">— on pace</span>
+          )}
+          {goals.outbound_goal != null && (
+            <span className="text-xs text-gray-400">/ {goals.outbound_goal} goal</span>
+          )}
+        </div>
 
         {/* ── Appts ── */}
         <Divider />
@@ -178,22 +168,15 @@ export default function AgentStatusBar() {
           )}
         </div>
 
-        {/* ── Shows ── */}
+        {/* ── Recommendations ── */}
         <Divider />
         <div className="flex items-center gap-1.5">
           <CheckCircle size={13} className="text-purple-500 shrink-0" />
-          <span className="text-sm font-bold text-gray-900">{show_rate.showed}</span>
-          <span className="text-xs text-gray-400">shown</span>
-          {showsToGoal != null && (
-            <span className={`text-xs font-medium ${showsToGoal === 0 ? "text-green-600" : "text-gray-500"}`}>
-              · {showsToGoal === 0 ? "goal reached" : `${showsToGoal} to go`}
-            </span>
-          )}
-          {showPct != null && (
-            <span className={`text-xs font-bold ml-0.5 ${showPct >= 70 ? "text-green-600" : showPct >= 50 ? "text-yellow-600" : "text-red-600"}`}>
-              · {showPct}%
-            </span>
-          )}
+          <span className="text-sm font-bold text-gray-900">{today.recs}</span>
+          <span className="text-xs text-gray-400">recs today</span>
+          <span className="text-xs text-gray-400">·</span>
+          <span className="text-sm font-bold text-gray-900">{month.recs}</span>
+          <span className="text-xs text-gray-400">MTD</span>
         </div>
 
         {/* Collapse */}

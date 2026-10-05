@@ -279,8 +279,9 @@ def get_next_record(
         queue_total = cur.fetchone()["total"]
 
         # Next record: not DNC, not suppressed, outside call interval
-        # Spanish-flagged records float to top when agent is Spanish-capable
-        spanish_sort = "DESC" if agent.get("is_spanish") else "ASC"
+        # Spanish agents get Spanish records first; non-Spanish agents skip them entirely
+        is_spanish_agent = bool(agent.get("is_spanish"))
+        spanish_filter = "" if is_spanish_agent else "AND r.is_spanish = FALSE"
 
         cur.execute(
             f"""
@@ -313,6 +314,7 @@ def get_next_record(
               AND  rlm.list_type_id  = %s
               AND  r.is_dnc          = FALSE
               AND  r.is_suppressed   = FALSE
+              {spanish_filter}
               AND (lc.last_called IS NULL
                    OR EXTRACT(epoch FROM (CURRENT_TIMESTAMP - lc.last_called)) / 86400 >= %s)
               AND  r.record_id NOT IN (
@@ -326,8 +328,7 @@ def get_next_record(
                    WHERE  store_id  = %s
                      AND  claimed_at > CURRENT_TIMESTAMP - interval '20 minutes'
               )
-            ORDER  BY r.is_spanish {spanish_sort},
-                      lc.last_called ASC NULLS FIRST
+            ORDER  BY lc.last_called ASC NULLS FIRST
             LIMIT  1
             """,
             (store_id, store_id, list_type_id, min_days, store_id, store_id),
