@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useAuth } from "@/lib/auth-context";
 import api from "@/lib/api";
 import toast from "react-hot-toast";
-import { Phone, PhoneOff, Calendar, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload } from "lucide-react";
+import { Phone, PhoneOff, Calendar, CalendarCheck, User, Car, ChevronDown, LogOut, LayoutDashboard, Upload } from "lucide-react";
 import InboundCallModal from "@/components/InboundCallModal";
 import AgentStatusBar from "@/components/AgentStatusBar";
 import StoreSwitcher from "@/components/StoreSwitcher";
@@ -261,6 +261,13 @@ export default function QueuePage() {
               <Upload size={15} /> Upload List
             </button>
           )}
+
+          <button
+            onClick={() => router.push("/appointments")}
+            className="flex items-center gap-1 text-sm text-blue-600 hover:text-blue-800"
+          >
+            <CalendarCheck size={15} /> Appointments
+          </button>
         </div>
         <div className="flex items-center gap-3">
           <span className="text-sm text-gray-500">{agent.email}</span>
