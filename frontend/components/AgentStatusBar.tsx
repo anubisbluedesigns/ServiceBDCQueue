@@ -172,8 +172,11 @@ export default function AgentStatusBar() {
         <Divider />
         <div className="flex items-center gap-1.5">
           <CheckCircle size={13} className="text-purple-500 shrink-0" />
+          <span className="text-sm font-bold text-gray-900">{today.recs}</span>
+          <span className="text-xs text-gray-400">recs today</span>
+          <span className="text-xs text-gray-400">·</span>
           <span className="text-sm font-bold text-gray-900">{month.recs}</span>
-          <span className="text-xs text-gray-400">recs MTD</span>
+          <span className="text-xs text-gray-400">MTD</span>
         </div>
 
         {/* Collapse */}
