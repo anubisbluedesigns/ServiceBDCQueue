@@ -587,6 +587,19 @@ def log_call(
                 "UPDATE records SET is_spanish = TRUE WHERE record_id = %s",
                 (body.record_id,),
             )
+            # Clear any call_interval suppression so the record is immediately
+            # available in Spanish agents' queues.
+            cur.execute(
+                """
+                UPDATE auto_suppressions
+                SET    is_active = FALSE
+                WHERE  record_id = %s
+                  AND  store_id  = %s
+                  AND  reason    = 'call_interval'
+                  AND  is_active = TRUE
+                """,
+                (body.record_id, store_id),
+            )
 
     return LogCallResponse(
         log_id=log_id,
