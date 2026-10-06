@@ -79,6 +79,7 @@ export default function InboundCallModal({ onClose }: Props) {
   const [apptTime, setApptTime]          = useState("");
   const [apptType, setApptType]          = useState<"Express" | "Main Shop">("Main Shop");
   const [selectedRecs, setSelectedRecs]  = useState<string[]>([]);
+  const [isSpanish, setIsSpanish]        = useState(false);
   const [saving, setSaving]              = useState(false);
   const [matched, setMatched]            = useState<MatchedRecord | null>(null);
   const [linkedRecord, setLinkedRecord]  = useState<MatchedRecord | null>(null);
@@ -151,6 +152,7 @@ export default function InboundCallModal({ onClose }: Props) {
         appt_type:      needsAppt ? apptType : undefined,
         record_id:      linkedRecord?.record_id ?? null,
         direction,
+        is_spanish:     isSpanish,
       });
       toast.success("Call logged.");
       onClose();
@@ -206,6 +208,18 @@ export default function InboundCallModal({ onClose }: Props) {
             Outbound
           </button>
         </div>
+
+        {/* Spanish toggle */}
+        <button
+          onClick={() => setIsSpanish((v) => !v)}
+          className={`w-full py-2 rounded-lg text-sm font-medium border transition-colors ${
+            isSpanish
+              ? "bg-green-600 text-white border-green-600"
+              : "bg-white text-gray-500 border-gray-300 hover:border-gray-400"
+          }`}
+        >
+          🇲🇽 Spanish Speaker
+        </button>
 
         {/* Customer info */}
         <div className="grid grid-cols-2 gap-3">

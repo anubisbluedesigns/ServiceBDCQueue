@@ -657,6 +657,7 @@ class LogInboundRequest(BaseModel):
     appt_type: Optional[str] = None
     record_id: Optional[int] = None
     direction: Optional[str] = "inbound"   # "inbound" or "outbound"
+    is_spanish: bool = False
 
 
 @router.post("/log-inbound")
@@ -778,6 +779,12 @@ def log_inbound(
                 """,
                 (log_id, record_id, agent_id, store_id,
                  body.appointment_dt, body.appt_type or "Main Shop"),
+            )
+
+        if body.is_spanish and record_id:
+            cur.execute(
+                "UPDATE records SET is_spanish = TRUE WHERE record_id = %s",
+                (record_id,),
             )
 
     return {"log_id": log_id, "message": "Inbound call logged"}
