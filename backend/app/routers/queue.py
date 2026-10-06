@@ -638,7 +638,7 @@ def lookup_phone(
             SELECT 1 FROM contact_log
             WHERE record_id = %s
               AND call_direction = 'outbound'
-              AND logged_at >= CURRENT_TIMESTAMP - interval '30 days'
+              AND logged_at >= CURRENT_TIMESTAMP - interval '14 days'
             LIMIT 1
             """,
             (record["record_id"],),
@@ -690,7 +690,7 @@ def log_inbound(
                     SELECT 1 FROM contact_log
                     WHERE record_id = %s
                       AND call_direction = 'outbound'
-                      AND logged_at >= CURRENT_TIMESTAMP - interval '30 days'
+                      AND logged_at >= CURRENT_TIMESTAMP - interval '14 days'
                     LIMIT 1
                     """,
                     (record_id,),
