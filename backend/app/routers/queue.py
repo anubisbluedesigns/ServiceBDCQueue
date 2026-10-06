@@ -717,36 +717,51 @@ def log_inbound(
                      body.disposition, body.notes, direction,
                      body.customer_name, body.phone, body.email),
                 )
-            SUPPRESS_FLOOR = {
-                "Set Appointment": 30, "Completed": 30,
-                "Appt Exists / Already Done": 14,
-                "Declined Appointment": 14, "Elsewhere/Self": 14,
-                "Follow Up Promised": 3, "Spoke to Customer": 3,
-                "Left Message": 1, "No Answer": 1,
-                "No Mailbox": 1, "Guest Hung Up": 1, "Disconnected/Bad #": 1,
-            }
-            floor = SUPPRESS_FLOOR.get(body.disposition, 0)
-            if floor > 0:
+            if body.is_spanish:
+                # Hand off to Spanish agents immediately — clear any existing
+                # call_interval suppression and skip adding a new one.
                 cur.execute(
                     """
-                    SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
-                    FROM record_list_membership rlm
-                    JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
-                    WHERE rlm.record_id = %s AND rlm.is_active = TRUE
+                    UPDATE auto_suppressions
+                    SET    is_active = FALSE
+                    WHERE  record_id = %s
+                      AND  store_id  = %s
+                      AND  reason    = 'call_interval'
+                      AND  is_active = TRUE
                     """,
-                    (record_id,),
+                    (record_id, store_id),
                 )
-                cfg = cur.fetchone()
-                list_days = cfg["max_days"] if cfg else 0
-                days = max(list_days or 0, floor)
-                cur.execute(
-                    """
-                    INSERT INTO auto_suppressions
-                        (record_id, store_id, reason, suppressed_until, source, is_active)
-                    VALUES (%s, %s, 'call_interval', CURRENT_DATE + (%s * interval '1 day'), 'agent_disposition', TRUE)
-                    """,
-                    (record_id, store_id, days),
-                )
+            else:
+                SUPPRESS_FLOOR = {
+                    "Set Appointment": 30, "Completed": 30,
+                    "Appt Exists / Already Done": 14,
+                    "Declined Appointment": 14, "Elsewhere/Self": 14,
+                    "Follow Up Promised": 3, "Spoke to Customer": 3,
+                    "Left Message": 1, "No Answer": 1,
+                    "No Mailbox": 1, "Guest Hung Up": 1, "Disconnected/Bad #": 1,
+                }
+                floor = SUPPRESS_FLOOR.get(body.disposition, 0)
+                if floor > 0:
+                    cur.execute(
+                        """
+                        SELECT MAX(COALESCE(ltc.min_days_between_calls, 0)) AS max_days
+                        FROM record_list_membership rlm
+                        JOIN list_type_config ltc ON ltc.list_type_id = rlm.list_type_id
+                        WHERE rlm.record_id = %s AND rlm.is_active = TRUE
+                        """,
+                        (record_id,),
+                    )
+                    cfg = cur.fetchone()
+                    list_days = cfg["max_days"] if cfg else 0
+                    days = max(list_days or 0, floor)
+                    cur.execute(
+                        """
+                        INSERT INTO auto_suppressions
+                            (record_id, store_id, reason, suppressed_until, source, is_active)
+                        VALUES (%s, %s, 'call_interval', CURRENT_DATE + (%s * interval '1 day'), 'agent_disposition', TRUE)
+                        """,
+                        (record_id, store_id, days),
+                    )
         else:
             cur.execute(
                 """
