@@ -634,7 +634,13 @@ def lookup_phone(
             return {"record": None}
         record = dict(row)
         cur.execute(
-            "SELECT 1 FROM contact_log WHERE record_id = %s AND call_direction = 'outbound' LIMIT 1",
+            """
+            SELECT 1 FROM contact_log
+            WHERE record_id = %s
+              AND call_direction = 'outbound'
+              AND logged_at >= CURRENT_TIMESTAMP - interval '30 days'
+            LIMIT 1
+            """,
             (record["record_id"],),
         )
         record["has_prior_outbound"] = cur.fetchone() is not None
@@ -682,7 +688,9 @@ def log_inbound(
                 cur.execute(
                     """
                     SELECT 1 FROM contact_log
-                    WHERE record_id = %s AND call_direction = 'outbound'
+                    WHERE record_id = %s
+                      AND call_direction = 'outbound'
+                      AND logged_at >= CURRENT_TIMESTAMP - interval '30 days'
                     LIMIT 1
                     """,
                     (record_id,),
