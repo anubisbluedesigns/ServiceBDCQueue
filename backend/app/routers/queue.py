@@ -724,18 +724,21 @@ def log_inbound(
                 (record_id,),
             )
             list_type_ids = [r["list_type_id"] for r in cur.fetchall()] or [None]
+            primary_ltid = list_type_ids[0]
             for ltid in list_type_ids:
                 cur.execute(
                     """
                     INSERT INTO contact_log
                         (record_id, agent_id, store_id, list_type_id,
                          disposition, notes, is_auto, call_direction,
-                         customer_name_override, phone_override, email_override)
-                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s, %s, %s, %s)
+                         customer_name_override, phone_override, email_override,
+                         is_primary_log)
+                    VALUES (%s, %s, %s, %s, %s, %s, FALSE, %s, %s, %s, %s, %s)
                     """,
                     (record_id, agent_id, store_id, ltid,
                      body.disposition, body.notes, direction,
-                     body.customer_name, body.phone, body.email),
+                     body.customer_name, body.phone, body.email,
+                     ltid == primary_ltid),
                 )
             if body.is_spanish:
                 # Hand off to Spanish agents immediately — clear any existing
