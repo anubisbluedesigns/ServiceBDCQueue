@@ -648,15 +648,22 @@ def lookup_phone(
         record = dict(row)
         cur.execute(
             """
-            SELECT 1 FROM contact_log
-            WHERE record_id = %s
-              AND call_direction = 'outbound'
-              AND logged_at >= CURRENT_TIMESTAMP - interval '14 days'
-            LIMIT 1
+            SELECT cl.logged_at::TEXT AS logged_at,
+                   a.first_name || ' ' || a.last_name AS agent_name
+            FROM   contact_log cl
+            JOIN   agents a ON cl.agent_id = a.agent_id
+            WHERE  cl.record_id      = %s
+              AND  cl.call_direction = 'outbound'
+              AND  cl.logged_at      >= CURRENT_TIMESTAMP - interval '14 days'
+            ORDER  BY cl.logged_at DESC
+            LIMIT  1
             """,
             (record["record_id"],),
         )
-        record["has_prior_outbound"] = cur.fetchone() is not None
+        prior = cur.fetchone()
+        record["has_prior_outbound"] = prior is not None
+        record["prior_outbound_agent"] = prior["agent_name"] if prior else None
+        record["prior_outbound_at"] = prior["logged_at"] if prior else None
     return {"record": record}
 
 

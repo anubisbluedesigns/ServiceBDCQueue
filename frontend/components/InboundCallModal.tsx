@@ -60,6 +60,8 @@ interface MatchedRecord {
   vin: string | null;
   active_lists: string | null;
   has_prior_outbound: boolean;
+  prior_outbound_agent: string | null;
+  prior_outbound_at: string | null;
 }
 
 interface Props {
@@ -267,7 +269,7 @@ export default function InboundCallModal({ onClose }: Props) {
                       : "bg-gray-100 text-gray-600"
                   }`}>
                     {linkedRecord.has_prior_outbound
-                      ? "Outbound callback — credited to outbound"
+                      ? `Outbound callback — credit to ${linkedRecord.prior_outbound_agent}`
                       : "Inbound — no prior contact attempt"}
                   </span>
                 )}
@@ -298,7 +300,7 @@ export default function InboundCallModal({ onClose }: Props) {
                       : "bg-gray-100 text-gray-500"
                   }`}>
                     {matched.has_prior_outbound
-                      ? "Callback — will credit outbound"
+                      ? `Callback — will credit ${matched.prior_outbound_agent}`
                       : "Inbound — no prior contact attempt"}
                   </span>
                 )}
