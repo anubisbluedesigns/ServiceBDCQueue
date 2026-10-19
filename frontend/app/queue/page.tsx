@@ -235,6 +235,19 @@ export default function QueuePage() {
 
   if (isLoading || !agent) return null;
 
+  return (
+    <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-10 max-w-md w-full text-center flex flex-col gap-4">
+        <div className="text-4xl">🔒</div>
+        <h1 className="text-xl font-bold text-gray-900">Queue Offline</h1>
+        <p className="text-gray-500 text-sm leading-relaxed">
+          The Service BDC call queue has been temporarily taken offline.<br />
+          Contact your manager for more information.
+        </p>
+      </div>
+    </div>
+  );
+
   const activeList = lists.find((l) => l.list_type_id === selectedList);
 
   return (
